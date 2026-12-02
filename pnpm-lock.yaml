@@ -43,6 +43,34 @@ importers:
         specifier: ^6.0.0
         version: 6.4.6
 
+  examples/m3-smoke:
+    dependencies:
+      '@loongbones-engine/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@loongbones-engine/input':
+        specifier: workspace:*
+        version: link:../../packages/input
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6
+
   examples/text-preview:
     dependencies:
       '@loongbones-engine/ui-fairygui':
@@ -129,6 +157,22 @@ importers:
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
+
+  packages/plugin-sdk:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@loongbones-engine/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7
 
   packages/renderer-pixi:
     dependencies:

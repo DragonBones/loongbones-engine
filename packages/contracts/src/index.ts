@@ -176,6 +176,8 @@ export interface EngineHost {
     readonly world: WorldApi;
     readonly log: Logger;
     readonly rng: Rng;
+    /** 每逻辑步回调（不是每渲染帧）。动画、输入队列、玩法系统都挂这里 */
+    onStep(hook: (dtMs: number) => void): Unsubscribe;
 }
 
 export interface ModuleHost extends EngineHost {
@@ -297,10 +299,14 @@ export interface RendererOptions {
 
 export interface RendererHandle {
     readonly native: unknown;
+    /** 渲染能力面：插件通过它拿 stage / factory，不接触渲染库类型 */
+    readonly render: RenderApi;
     readonly width: number;
     readonly height: number;
     /** 设计分辨率 → 屏幕的缩放系数 */
     readonly scale: number;
+    /** 注册每帧回调，参数是真实经过的毫秒数。装配层用它把时间喂给 Engine.advance */
+    onFrame(cb: (dtMs: number) => void): Unsubscribe;
     start(): void;
     stop(): void;
     resize(): void;

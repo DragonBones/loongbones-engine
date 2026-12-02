@@ -137,6 +137,14 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
         return { x: (sx - root.x) / scale, y: (sy - root.y) / scale };
     };
 
+    const registerFrame = (cb: (dtMs: number) => void): Unsubscribe => {
+        const fn = (): void => cb(app.ticker.deltaMS);
+        app.ticker.add(fn);
+        return () => {
+            app.ticker.remove(fn);
+        };
+    };
+
     const handle: PixiRendererHandle = {
         app,
         stage: root,
@@ -167,11 +175,10 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
             app.destroy(true, { children: true });
         },
         onTick(cb: (dtMs: number) => void): Unsubscribe {
-            const fn = (): void => cb(app.ticker.deltaMS);
-            app.ticker.add(fn);
-            return () => {
-                app.ticker.remove(fn);
-            };
+            return registerFrame(cb);
+        },
+        onFrame(cb: (dtMs: number) => void): Unsubscribe {
+            return registerFrame(cb);
         },
         toDesignSpace,
         setMaxFps(fps: number): void {
