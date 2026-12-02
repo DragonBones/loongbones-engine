@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Engine } from '@loongbones-engine/core';
-import type { Module, RendererFactory, RendererHandle } from '@loongbones-engine/contracts';
+import type { Module, RendererFactory, RendererHandle, SceneLike } from '@loongbones-engine/contracts';
 import { assembleModules, createGame, diffRuntime, planModules, snapshotRuntime } from '../src/index';
 
 const storageStub = {
@@ -237,6 +237,50 @@ describe('createGame', () => {
         expect(diffRuntime(base, { entities: 3, poolLive: 4, stageChildren: 7 })).toBe(
             '池未归还 2；显示对象残留 3',
         );
+    });
+
+    it('场景来回切换 500 次不留实体与池对象', async () => {
+        const game = await createGame({
+            renderer: fakeRenderer(),
+            rendererOptions: { designWidth: 800, designHeight: 600 },
+            config: fakeConfig,
+        });
+        const base = snapshotRuntime(game);
+
+        class LevelScene implements SceneLike {
+            readonly name: string;
+            private entity = 0;
+            private bullets: { alive: boolean }[] = [];
+
+            constructor(index: number) {
+                this.name = `level-${index}`;
+            }
+
+            enter(): void {
+                this.entity = game.ctx.world.create(['level']);
+                for (let i = 0; i < 8; i += 1) {
+                    this.bullets.push(game.ctx.pool.acquire('bullet', () => ({ alive: true })));
+                }
+            }
+
+            exit(): void {
+                game.ctx.world.destroy(this.entity);
+                for (const bullet of this.bullets) game.ctx.pool.release('bullet', bullet);
+                this.bullets = [];
+            }
+
+            update(_dtMs: number): void {}
+        }
+
+        for (let i = 0; i < 500; i += 1) {
+            game.ctx.scene.push(new LevelScene(i));
+            expect(game.ctx.world.size).toBe(1);
+            game.ctx.scene.pop();
+        }
+
+        expect(game.ctx.scene.depth).toBe(0);
+        expect(game.ctx.pool.liveCount).toBe(0);
+        expect(diffRuntime(base, snapshotRuntime(game))).toBeNull();
     });
 
     it('snapshotRuntime 能在清理后回到基线', async () => {
