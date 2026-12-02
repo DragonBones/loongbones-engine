@@ -1,0 +1,72 @@
+# loongbones-engine
+
+2D 游戏引擎：**基础引擎 + 品类模板插件**。玩法尽量走配置，能力通过显式注册拼装，不靠 import 副作用。
+
+渲染底座是 PixiJS v8，UI 是自研的 FairyGUI 适配层（`ui-fairygui`）。全部依赖走 npm，不 fork 上游。
+
+## 架构
+
+```
+contracts（零运行时，只定义能力接口）
+   ↑            ↑
+ core        各能力模块：renderer-pixi / physics-aabb / ui-fairygui / input / config / assets
+   ↑            ↑
+ plugin-sdk（把渲染器、模块、玩法插件装配成一个 Game）
+   ↑
+templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能力）
+```
+
+关键约定：
+
+- **能力键**（`render` / `physics` / `ui` / `anim` / `audio` / `storage`）是模块和插件之间的唯一接口，模块用 `provides` 显式声明，不靠 import 触发注册。
+- 装配器按**能力依赖**做拓扑排序，所以 `physics-aabb` 换成 `physics-box2d` 时玩法代码一行不用改。
+- 缺能力、重复提供、循环依赖都会在启动期报错，并给出要装哪个包。
+- `core` 不 import pixi；模板只通过 `ctx` 拿能力。
+
+## 包
+
+| 包 | 作用 |
+| --- | --- |
+| `@loongbones-engine/contracts` | 能力接口、实体/系统、插件与游戏外壳的类型 |
+| `@loongbones-engine/core` | 固定步长循环、场景栈、tag+system 世界、事件、对象池、随机源、错误边界 |
+| `@loongbones-engine/renderer-pixi` | PixiJS v8 渲染器封装，固定设计分辨率与缩放 |
+| `@loongbones-engine/input` | 动作式键鼠输入，`justPressed` 按逻辑步对齐 |
+| `@loongbones-engine/config` | zod 校验、默认值深合并、版本迁移 |
+| `@loongbones-engine/assets` | 基于 `@pixi/assets` 的资源清单与引用计数 |
+| `@loongbones-engine/physics-aabb` | 均匀网格 broadphase + 圆/盒查询，零外部物理依赖 |
+| `@loongbones-engine/ui-fairygui` | FairyGUI 运行时适配层 + `createFairyGuiModule` |
+| `@loongbones-engine/plugin-sdk` | `planModules` / `assembleModules` / `createGame` / 泄漏快照 |
+| `@loongbones-engine/template-shoot-em-up` | 竖版打飞机玩法模板（波次、对象池、碰撞、压力模式） |
+| `@loongbones-engine/cli` | `loongbones create/validate/preview/build` |
+
+## 快速开始
+
+```bash
+corepack pnpm install
+
+# 生成一个可运行的工程（--workspace 用 workspace:* 依赖，方便放进本仓库的 examples 下）
+node tools/cli/dist/bin.js create examples/my-shooter --workspace
+corepack pnpm install
+node tools/cli/dist/bin.js validate examples/my-shooter
+node tools/cli/dist/bin.js preview examples/my-shooter --port 5179
+```
+
+玩法只改工程里的 `game.config.json`：玩家参数、每波敌机数量/间隔/速度/血量、压力模式。
+
+## 开发
+
+```bash
+corepack pnpm -r run typecheck
+corepack pnpm -r run test
+corepack pnpm -r run build
+```
+
+`corepack pnpm` 是必须的：本机 pnpm 不在 PATH 上。
+
+改动 `packages/*/src` 后要重新 build，示例消费的是 `dist`。
+
+## 约定
+
+- ESM 相对导入必须带 `.js` 后缀。
+- 改过的包要重跑 typecheck / build；`examples/` 与 `docs/` 不进 git。
+- 渲染帧与逻辑步是两条线：renderer 每帧把 `deltaMS` 喂给 `Engine.advance`，引擎按固定步长推进，掉帧只补有限的步数。

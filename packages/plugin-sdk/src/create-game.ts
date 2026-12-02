@@ -1,4 +1,4 @@
-import { Engine, ObjectPool, type EngineOptions } from '@loongbones-engine/core';
+import { Engine, ObjectPool, type EngineOptions, type EnginePhase } from '@loongbones-engine/core';
 import type {
     AssetApi,
     CapabilityKey,
@@ -24,6 +24,8 @@ export interface CreateGameOptions<M extends readonly Module[]> {
     input?: InputApi;
     assets?: AssetApi;
     engine?: EngineOptions;
+    /** 逻辑步异常回调；不传则引擎记日志后停止（避免每帧刷屏） */
+    onError?: (error: unknown, phase: EnginePhase) => void;
 }
 
 type AnyCtx = PluginContext<Partial<CapabilityMap>>;
@@ -40,7 +42,10 @@ type AnyCtx = PluginContext<Partial<CapabilityMap>>;
 export async function createGame<M extends readonly Module[]>(
     options: CreateGameOptions<M>,
 ): Promise<Game<InferCaps<M>>> {
-    const engine = new Engine(options.engine);
+    const engine = new Engine({
+        ...options.engine,
+        onError: options.onError ?? options.engine?.onError,
+    });
     const handle = await options.renderer(options.rendererOptions);
     const pool = new ObjectPool();
 
@@ -121,6 +126,7 @@ export async function createGame<M extends readonly Module[]>(
 
     let unsubscribeFrame: (() => void) | null = null;
     let running = false;
+    let destroyed = false;
 
     const game: Game<InferCaps<M>> = {
         ctx,
@@ -145,6 +151,9 @@ export async function createGame<M extends readonly Module[]>(
             }
         },
         destroy(): void {
+            // 幂等：宿主在 React 卸载和 window beforeunload 里都可能各调一次
+            if (destroyed) return;
+            destroyed = true;
             game.stop();
             for (let i = startedPlugins.length - 1; i >= 0; i -= 1) {
                 startedPlugins[i]!.dispose?.(ctx as unknown as AnyCtx);

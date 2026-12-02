@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Engine } from '@loongbones-engine/core';
 import type { Module, RendererFactory, RendererHandle } from '@loongbones-engine/contracts';
-import { assembleModules, createGame, planModules } from '../src/index';
+import { assembleModules, createGame, diffRuntime, planModules, snapshotRuntime } from '../src/index';
 
 const storageStub = {
     get: () => undefined,
@@ -37,7 +37,7 @@ function audioModule(): Module<'audio'> {
     };
 }
 
-function fakeRenderer(): RendererFactory {
+function fakeRenderer(onDestroy: () => void = () => undefined): RendererFactory {
     return (): RendererHandle => ({
         native: {},
         render: {
@@ -60,7 +60,7 @@ function fakeRenderer(): RendererFactory {
         start: () => undefined,
         stop: () => undefined,
         resize: () => undefined,
-        destroy: () => undefined,
+        destroy: onDestroy,
     });
 }
 
@@ -214,5 +214,43 @@ describe('createGame', () => {
 
         game.destroy();
         expect(order).toEqual(['plugin', 'module']);
+    });
+
+    it('destroy 幂等：重复调用只销毁一次渲染器', async () => {
+        const onDestroy = vi.fn();
+        const game = await createGame({
+            renderer: fakeRenderer(onDestroy),
+            rendererOptions: { designWidth: 800, designHeight: 600 },
+            modules: [storageModule()],
+            config: fakeConfig,
+        });
+
+        game.destroy();
+        game.destroy();
+        expect(onDestroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('diffRuntime 只把数量变多当成泄漏', () => {
+        const base = { entities: 3, poolLive: 2, stageChildren: 4 };
+        expect(diffRuntime(base, { entities: 0, poolLive: 0, stageChildren: 0 })).toBeNull();
+        expect(diffRuntime(base, { entities: 5, poolLive: 2, stageChildren: 4 })).toBe('实体残留 2');
+        expect(diffRuntime(base, { entities: 3, poolLive: 4, stageChildren: 7 })).toBe(
+            '池未归还 2；显示对象残留 3',
+        );
+    });
+
+    it('snapshotRuntime 能在清理后回到基线', async () => {
+        const game = await createGame({
+            renderer: fakeRenderer(),
+            rendererOptions: { designWidth: 800, designHeight: 600 },
+            config: fakeConfig,
+        });
+
+        expect(snapshotRuntime(game).entities).toBe(0);
+        game.ctx.world.create(['temp']);
+        expect(snapshotRuntime(game).entities).toBe(1);
+
+        game.destroy();
+        expect(snapshotRuntime(game).entities).toBe(0);
     });
 });

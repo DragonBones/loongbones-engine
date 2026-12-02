@@ -5,6 +5,8 @@ import { SceneStack } from './scene.js';
 import { World } from './world.js';
 import { ConsoleLogger, SeededRng } from './support.js';
 
+export type EnginePhase = 'hook' | 'scene' | 'world';
+
 export interface EngineOptions {
     /** 逻辑步长，默认 1000/60 ms */
     stepMs?: number;
@@ -15,6 +17,12 @@ export interface EngineOptions {
     scenes?: SceneStack;
     logger?: Logger;
     rng?: Rng;
+    /**
+     * 逻辑步里抛出的异常。不传时默认行为是记一条日志并停引擎——
+     * 否则每帧重复抛同一个错，控制台会被刷爆，而且状态已经不可信。
+     * 传了就要自己决定：修复状态后 resume，或者 stop。
+     */
+    onError?: (error: unknown, phase: EnginePhase) => void;
 }
 
 export type StepHook = (dtMs: number) => void;
@@ -38,6 +46,8 @@ export class Engine implements EngineHost {
 
     private readonly clockImpl = new Clock();
     private readonly stepHooks = new Set<StepHook>();
+    private readonly onError?: (error: unknown, phase: EnginePhase) => void;
+    private errors = 0;
     private accumulator = 0;
     private running = false;
     private paused = false;
@@ -50,6 +60,12 @@ export class Engine implements EngineHost {
         this.scenes = options.scenes ?? new SceneStack();
         this.log = options.logger ?? new ConsoleLogger();
         this.rng = options.rng ?? new SeededRng();
+        this.onError = options.onError;
+    }
+
+    /** 累计捕获到的逻辑步异常数 */
+    get errorCount(): number {
+        return this.errors;
     }
 
     get clock(): ClockApi {
@@ -109,9 +125,26 @@ export class Engine implements EngineHost {
 
     private tickOnce(): void {
         this.clockImpl.step(this.stepMs);
-        for (const hook of this.stepHooks) hook(this.stepMs);
-        this.scenes.update(this.stepMs);
-        this.world.step(this.stepMs);
+        this.runPhase('hook', () => {
+            for (const hook of this.stepHooks) hook(this.stepMs);
+        });
+        this.runPhase('scene', () => this.scenes.update(this.stepMs));
+        this.runPhase('world', () => this.world.step(this.stepMs));
+    }
+
+    /** 错误边界：一步里某个阶段炸了，不能把整个 ticker 拖死 */
+    private runPhase(phase: EnginePhase, fn: () => void): void {
+        try {
+            fn();
+        } catch (error) {
+            this.errors += 1;
+            this.log.error(`[loongbones] 逻辑步 ${phase} 阶段抛出异常`, error);
+            if (this.onError) {
+                this.onError(error, phase);
+            } else {
+                this.stop();
+            }
+        }
     }
 
     destroy(): void {
