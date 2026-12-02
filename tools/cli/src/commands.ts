@@ -1,0 +1,142 @@
+import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn } from 'node:child_process';
+
+/** 脚手架模板根目录：dist/../templates 与 src/../templates 都指向 tools/cli/templates */
+const TEMPLATE_ROOT = fileURLToPath(new URL('../templates', import.meta.url));
+
+const SHIPPED_VERSION = '^0.1.0';
+
+export interface CreateOptions {
+    target: string;
+    /** 生成的工程用 workspace:* 依赖，可直接放进 monorepo 的 examples 下 */
+    workspace?: boolean;
+    packageName?: string;
+}
+
+export interface CreateResult {
+    dir: string;
+    files: string[];
+}
+
+function defaultPackageName(target: string): string {
+    const base = path.basename(path.resolve(target));
+    return base.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'my-game';
+}
+
+async function walk(dir: string): Promise<string[]> {
+    const entries = await readdir(dir);
+    const files: string[] = [];
+    for (const entry of entries) {
+        const full = path.join(dir, entry);
+        const info = await stat(full);
+        if (info.isDirectory()) files.push(...(await walk(full)));
+        else files.push(full);
+    }
+    return files;
+}
+
+/** 把模板渲染进目标目录；不做文本模板引擎，只替换三个占位符 */
+export async function createProject(options: CreateOptions): Promise<CreateResult> {
+    const target = path.resolve(options.target);
+    if (existsSync(target)) {
+        const entries = await readdir(target);
+        if (entries.length > 0) {
+            throw new Error(`目录已存在且不为空：${target}`);
+        }
+    }
+
+    const packageName = options.packageName ?? defaultPackageName(target);
+    const templateDir = path.join(TEMPLATE_ROOT, 'shooter');
+    if (!existsSync(templateDir)) {
+        throw new Error(`找不到脚手架模板：${templateDir}`);
+    }
+
+    await mkdir(target, { recursive: true });
+
+    const sources = await walk(templateDir);
+    const written: string[] = [];
+    for (const source of sources) {
+        const relative = path.relative(templateDir, source).split(path.sep).join('/');
+        const destination = path.join(target, relative);
+        await mkdir(path.dirname(destination), { recursive: true });
+
+        const text = await readFile(source, 'utf8');
+        const rendered = text
+            .replaceAll('__PACKAGE_NAME__', packageName)
+            .replaceAll('__PROJECT_TITLE__', packageName)
+            .replaceAll('__DEP_VERSION__', options.workspace ? 'workspace:*' : SHIPPED_VERSION);
+
+        await writeFile(destination, rendered, 'utf8');
+        written.push(relative);
+    }
+
+    return { dir: target, files: written };
+}
+
+export interface ValidateResult {
+    ok: boolean;
+    errors: string[];
+}
+
+/** 读工程的 game.config.json，用玩法模板的 schema 校验 */
+export async function validateProject(dir: string): Promise<ValidateResult> {
+    const root = path.resolve(dir);
+    const configPath = path.join(root, 'game.config.json');
+    if (!existsSync(configPath)) {
+        return { ok: false, errors: [`找不到 ${configPath}`] };
+    }
+
+    let source: unknown;
+    try {
+        source = JSON.parse(await readFile(configPath, 'utf8'));
+    } catch (error) {
+        return { ok: false, errors: [`game.config.json 不是合法 JSON：${(error as Error).message}`] };
+    }
+
+    const { createShooterConfig } = await import('@loongbones-engine/template-shoot-em-up/config');
+    try {
+        createShooterConfig(source);
+        return { ok: true, errors: [] };
+    } catch (error) {
+        const issues = (error as { issues?: { path: string; message: string }[] }).issues;
+        if (issues) return { ok: false, errors: issues.map((i) => `${i.path}: ${i.message}`) };
+        return { ok: false, errors: [(error as Error).message] };
+    }
+}
+
+function runCommand(command: string, args: string[], cwd: string): Promise<number> {
+    return new Promise((resolve, reject) => {
+        const child = spawn(command, args, { cwd, stdio: 'inherit', shell: true });
+        child.on('error', reject);
+        child.on('close', (code) => resolve(code ?? 1));
+    });
+}
+
+/**
+ * 优先走 corepack：pnpm 未进 PATH 的机器（本仓库就是）上直接 spawn('pnpm') 会
+ * 报 "not recognized"。npm_execpath 存在时（比如从 pnpm script 里调用）直接用它。
+ */
+async function runPnpm(args: string[], cwd: string): Promise<number> {
+    const execPath = process.env.npm_execpath;
+    if (execPath && execPath.toLowerCase().includes('pnpm')) {
+        return runCommand(process.execPath, [execPath, ...args], cwd);
+    }
+    try {
+        return await runCommand('corepack', ['pnpm', ...args], cwd);
+    } catch {
+        return runCommand('pnpm', args, cwd);
+    }
+}
+
+export async function previewProject(dir: string, port?: number): Promise<number> {
+    const args = ['exec', 'vite'];
+    if (port) args.push('--port', String(port), '--strictPort');
+    return runPnpm(args, path.resolve(dir));
+}
+
+export async function buildProject(dir: string): Promise<number> {
+    return runPnpm(['exec', 'vite', 'build'], path.resolve(dir));
+}

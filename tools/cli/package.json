@@ -1,0 +1,37 @@
+{
+  "name": "@loongbones-engine/cli",
+  "version": "0.1.0",
+  "description": "Project scaffolding and config validation for loongbones-engine games",
+  "type": "module",
+  "bin": {
+    "loongbones": "./dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "templates"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@loongbones-engine/config": "workspace:*",
+    "@loongbones-engine/template-shoot-em-up": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "license": "MIT"
+}

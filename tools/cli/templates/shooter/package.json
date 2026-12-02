@@ -1,0 +1,24 @@
+{
+  "name": "__PACKAGE_NAME__",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "validate": "loongbones validate"
+  },
+  "dependencies": {
+    "@loongbones-engine/contracts": "__DEP_VERSION__",
+    "@loongbones-engine/input": "__DEP_VERSION__",
+    "@loongbones-engine/physics-aabb": "__DEP_VERSION__",
+    "@loongbones-engine/plugin-sdk": "__DEP_VERSION__",
+    "@loongbones-engine/renderer-pixi": "__DEP_VERSION__",
+    "@loongbones-engine/template-shoot-em-up": "__DEP_VERSION__",
+    "@loongbones-engine/ui-fairygui": "__DEP_VERSION__",
+    "pixi.js": "^8.22.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

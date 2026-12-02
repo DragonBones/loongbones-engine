@@ -1,0 +1,16 @@
+{
+  "player": {
+    "speed": 360,
+    "lives": 3
+  },
+  "waves": [
+    { "count": 6, "spawnEveryMs": 700, "speed": 130, "hp": 2 },
+    { "count": 8, "spawnEveryMs": 520, "speed": 160, "hp": 3 },
+    { "count": 10, "spawnEveryMs": 400, "speed": 190, "hp": 4 }
+  ],
+  "stress": {
+    "enabled": false,
+    "bullets": 300,
+    "enemies": 40
+  }
+}
