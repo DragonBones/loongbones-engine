@@ -1,0 +1,9 @@
+packages:
+  - 'packages/*'
+  - 'packages/adapters/*'
+  - 'templates/*'
+  - 'tools/*'
+  - 'examples/*'
+
+allowBuilds:
+  esbuild: true

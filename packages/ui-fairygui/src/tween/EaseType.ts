@@ -1,0 +1,34 @@
+export class EaseType {
+    public static readonly Linear: number = 0;
+    public static readonly SineIn: number = 1;
+    public static readonly SineOut: number = 2;
+    public static readonly SineInOut: number = 3;
+    public static readonly QuadIn: number = 4;
+    public static readonly QuadOut: number = 5;
+    public static readonly QuadInOut: number = 6;
+    public static readonly CubicIn: number = 7;
+    public static readonly CubicOut: number = 8;
+    public static readonly CubicInOut: number = 9;
+    public static readonly QuartIn: number = 10;
+    public static readonly QuartOut: number = 11;
+    public static readonly QuartInOut: number = 12;
+    public static readonly QuintIn: number = 13;
+    public static readonly QuintOut: number = 14;
+    public static readonly QuintInOut: number = 15;
+    public static readonly ExpoIn: number = 16;
+    public static readonly ExpoOut: number = 17;
+    public static readonly ExpoInOut: number = 18;
+    public static readonly CircIn: number = 19;
+    public static readonly CircOut: number = 20;
+    public static readonly CircInOut: number = 21;
+    public static readonly ElasticIn: number = 22;
+    public static readonly ElasticOut: number = 23;
+    public static readonly ElasticInOut: number = 24;
+    public static readonly BackIn: number = 25;
+    public static readonly BackOut: number = 26;
+    public static readonly BackInOut: number = 27;
+    public static readonly BounceIn: number = 28;
+    public static readonly BounceOut: number = 29;
+    public static readonly BounceInOut: number = 30;
+    public static readonly Custom: number = 31;
+}

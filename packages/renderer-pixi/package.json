@@ -1,0 +1,30 @@
+{
+  "name": "@loongbones-engine/renderer-pixi",
+  "version": "0.1.0",
+  "description": "PixiJS v8 renderer adapter: application, design resolution, display factory",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@loongbones-engine/contracts": "workspace:*"
+  },
+  "peerDependencies": {
+    "pixi.js": "^8.22.0"
+  },
+  "devDependencies": {
+    "pixi.js": "^8.22.0",
+    "typescript": "^5.6.0"
+  },
+  "license": "MIT"
+}
