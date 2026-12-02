@@ -77,6 +77,18 @@ export interface WorldApi {
 
     /** 返回同时拥有全部给定 tag 的实体。标签顺序不影响结果。 */
     query(...tags: readonly string[]): readonly EntityId[];
+
+    /** 注册系统：每逻辑步按 order 升序执行，id 必须唯一 */
+    addSystem(system: SystemLike): void;
+    removeSystem(id: string): void;
+}
+
+/** 玩法系统：只通过 WorldApi 操作实体，不假设具体世界实现 */
+export interface SystemLike {
+    readonly id: string;
+    /** 小的先跑，默认 0 */
+    readonly order?: number;
+    update(world: WorldApi, dtMs: number): void;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,6 +101,22 @@ export interface PhysicsApi {
     queryCircle(x: number, y: number, radius: number, filter?: { tag?: string }): readonly EntityId[];
     queryBox(x: number, y: number, w: number, h: number, filter?: { tag?: string }): readonly EntityId[];
     raycast?(x0: number, y0: number, x1: number, y1: number): { id: EntityId; t: number } | null;
+}
+
+/**
+ * 物理组件约定：实体上放这个组件，任何物理实现都会把它当作碰撞体。
+ * 放在 contracts 而不是某个物理包里，是为了 aabb / box2d 之间可以直接换。
+ */
+export const BODY = 'body';
+
+export interface PhysicsBody {
+    x: number;
+    y: number;
+    /** 圆半径；方形体也用它的外接半径覆盖网格 */
+    r: number;
+    /** 可选方形半宽 / 半高，queryBox 用 */
+    hw?: number;
+    hh?: number;
 }
 
 export interface UiLayerRef {
@@ -183,6 +211,11 @@ export interface EngineHost {
 export interface ModuleHost extends EngineHost {
     /** 显式注册能力。重复注册同一个 key 由装配器报错，模块内部不自行覆盖 */
     provide<K extends CapabilityKey>(key: K, impl: CapabilityMap[K]): void;
+    /**
+     * 读取已经装配好的能力。只能拿到 requires 里声明过、且排序在前的模块提供的，
+     * 装配器会按能力依赖顺序 setup，所以这里不会是 undefined。
+     */
+    get<K extends CapabilityKey>(key: K): CapabilityMap[K] | undefined;
 }
 
 export interface Module<K extends CapabilityKey = CapabilityKey> {

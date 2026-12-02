@@ -105,3 +105,4 @@ export { ScrollPane } from './ScrollPane.js';
 export { Window } from './Window.js';
 export { GRoot } from './GRoot.js';
 export type { GRootStageHost } from './GRoot.js';
+export { createFairyGuiModule, type FairyGuiModuleOptions } from './EngineModule.js';

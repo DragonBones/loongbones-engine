@@ -1,0 +1,380 @@
+import { Graphics, Container } from 'pixi.js';
+import type {
+    EntityId,
+    GamePlugin,
+    PhysicsApi,
+    PhysicsBody,
+    RenderApi,
+    SystemLike,
+    WorldApi,
+} from '@loongbones-engine/contracts';
+import { BODY } from '@loongbones-engine/contracts';
+import type { ShooterConfig } from './config.js';
+
+export {
+    createShooterConfig,
+    shooterDefaults,
+    shooterSchema,
+    type ShooterConfig,
+} from './config.js';
+
+export const SHOOTER_TAGS = {
+    player: 'player',
+    bullet: 'bullet',
+    enemy: 'enemy',
+} as const;
+
+/** 插件每 N 个逻辑步广播一次，宿主用来画 HUD */
+export const SHOOTER_HUD = 'shooter:hud';
+
+export interface ShooterHudState {
+    score: number;
+    lives: number;
+    bullets: number;
+    enemies: number;
+    wave: number;
+    over: boolean;
+    frame: number;
+}
+
+export interface ShooterOptions {
+    /** 设计分辨率（竖版） */
+    width: number;
+    height: number;
+}
+
+type Kind = 'player' | 'bullet' | 'enemy';
+
+interface View {
+    g: Graphics;
+    kind: Kind;
+}
+
+interface EnemyState {
+    hp: number;
+    speed: number;
+}
+
+const ENEMY_COMPONENT = 'enemy';
+
+/**
+ * 竖版打飞机模板。玩法全部走契约：实体用 world，碰撞用 physics，画面用 render.factory。
+ * 它不 import 任何物理实现，所以 aabb / box2d 可以随时换。
+ */
+export function createShooterPlugin(
+    options: ShooterOptions,
+): GamePlugin<{ render: RenderApi; physics: PhysicsApi }> {
+    let teardown: (() => void) | null = null;
+
+    return {
+        id: 'shoot-em-up',
+        requires: ['render', 'physics'],
+        setup(ctx) {
+            const render = ctx.caps.render;
+            const physics = ctx.caps.physics;
+            const world = ctx.world;
+            const cfg = ctx.config.get<ShooterConfig>();
+            const pool = ctx.pool;
+            const input = ctx.input;
+            const events = ctx.events;
+            const rng = ctx.rng;
+
+            const width = options.width;
+            const height = options.height;
+
+            const root = render.factory.container() as Container;
+            (render.stage as Container).addChild(root);
+
+            const bulletSpeedForStep = cfg.stress.enabled
+                ? cfg.stress.bulletSpeed
+                : cfg.player.bulletSpeed;
+
+            const views = new Map<EntityId, View>();
+            let score = 0;
+            let lives = cfg.player.lives;
+            let over = false;
+            let waveIndex = 0;
+            let waveSpawned = 0;
+            let spawnAcc = 0;
+            let fireAcc = 0;
+            let frame = 0;
+
+            // ---------------------------------------------------------- 视图池
+
+            const drawShape = (kind: Kind): Graphics => {
+                const g = new Graphics();
+                if (kind === 'player') {
+                    g.moveTo(0, -18).lineTo(13, 14).lineTo(0, 8).lineTo(-13, 14).closePath().fill(0x4fc3f7);
+                } else if (kind === 'bullet') {
+                    g.roundRect(-2, -8, 4, 14, 2).fill(0xffd166);
+                } else {
+                    g.moveTo(0, 16).lineTo(13, -12).lineTo(-13, -12).closePath().fill(0xef7a72);
+                }
+                return g;
+            };
+
+            const acquireView = (kind: Kind): Graphics => {
+                const g = pool.acquire<Graphics>(
+                    `view:${kind}`,
+                    () => drawShape(kind),
+                    (item) => {
+                        item.visible = false;
+                        item.position.set(0, 0);
+                    },
+                );
+                g.visible = true;
+                root.addChild(g);
+                return g;
+            };
+
+            const releaseView = (id: EntityId): void => {
+                const view = views.get(id);
+                if (!view) return;
+                root.removeChild(view.g);
+                view.g.visible = false;
+                pool.release(`view:${view.kind}`, view.g);
+                views.delete(id);
+            };
+
+            const despawn = (id: EntityId): void => {
+                releaseView(id);
+                world.destroy(id);
+            };
+
+            // ---------------------------------------------------------- 生成器
+
+            const spawnBullet = (x: number, y: number): void => {
+                const id = world.create([SHOOTER_TAGS.bullet]);
+                world.set(id, BODY, { x, y, r: cfg.player.bulletRadius } satisfies PhysicsBody);
+                views.set(id, { g: acquireView('bullet'), kind: 'bullet' });
+            };
+
+            const spawnEnemy = (x: number, y: number, speed: number, hp: number): void => {
+                const id = world.create([SHOOTER_TAGS.enemy]);
+                world.set(id, BODY, { x, y, r: cfg.enemy.radius } satisfies PhysicsBody);
+                world.set(id, ENEMY_COMPONENT, { hp, speed } satisfies EnemyState);
+                views.set(id, { g: acquireView('enemy'), kind: 'enemy' });
+            };
+
+            const playerId = world.create([SHOOTER_TAGS.player]);
+            world.set(playerId, BODY, {
+                x: width / 2,
+                y: height * 0.82,
+                r: cfg.player.radius,
+            } satisfies PhysicsBody);
+            views.set(playerId, { g: acquireView('player'), kind: 'player' });
+
+            // ------------------------------------------------------------ 系统
+
+            const moveSystem: SystemLike = {
+                id: 'shooter:move',
+                order: 10,
+                update(w: WorldApi, dtMs: number): void {
+                    const step = dtMs / 1000;
+
+                    for (const id of w.query(SHOOTER_TAGS.bullet)) {
+                        const body = w.get<PhysicsBody>(id, BODY);
+                        if (!body) continue;
+                        body.y -= bulletSpeedForStep * step;
+                        if (body.y < -24) despawn(id);
+                    }
+
+                    for (const id of w.query(SHOOTER_TAGS.enemy)) {
+                        const body = w.get<PhysicsBody>(id, BODY);
+                        if (!body) continue;
+                        const state = w.get<EnemyState>(id, ENEMY_COMPONENT);
+                        body.y += (state?.speed ?? cfg.enemy.baseSpeed) * step;
+                        if (body.y > height + 24) despawn(id);
+                    }
+                },
+            };
+
+            const overlaps = (a: PhysicsBody, b: PhysicsBody): boolean => {
+                const dx = a.x - b.x;
+                const dy = a.y - b.y;
+                const rr = a.r + b.r;
+                return dx * dx + dy * dy <= rr * rr;
+            };
+
+            const collisionSystem: SystemLike = {
+                id: 'shooter:collision',
+                order: 20,
+                update(w: WorldApi): void {
+                    if (over) return;
+
+                    for (const bulletId of w.query(SHOOTER_TAGS.bullet)) {
+                        const bullet = w.get<PhysicsBody>(bulletId, BODY);
+                        if (!bullet) continue;
+
+                        const candidates = physics.queryCircle(bullet.x, bullet.y, bullet.r, {
+                            tag: SHOOTER_TAGS.enemy,
+                        });
+                        let hit = false;
+
+                        for (const enemyId of candidates) {
+                            if (!w.alive(enemyId)) continue;
+                            const enemy = w.get<PhysicsBody>(enemyId, BODY);
+                            if (!enemy || !overlaps(bullet, enemy)) continue;
+
+                            hit = true;
+                            const state = w.get<EnemyState>(enemyId, ENEMY_COMPONENT);
+                            if (state && !cfg.stress.enabled) {
+                                state.hp -= 1;
+                                if (state.hp <= 0) {
+                                    score += cfg.enemy.score;
+                                    despawn(enemyId);
+                                }
+                            }
+                            break;
+                        }
+
+                        // 压力模式下子弹是穿透弹：不销毁，才能稳定堆到目标数量
+                        if (hit && !cfg.stress.enabled) despawn(bulletId);
+                    }
+
+                    // 压力模式是性能验收场景，玩家无敌，免得几十个敌机几秒内撞死
+                    if (cfg.stress.enabled) return;
+
+                    const player = w.get<PhysicsBody>(playerId, BODY);
+                    if (!player) return;
+
+                    for (const enemyId of physics.queryCircle(player.x, player.y, player.r, {
+                        tag: SHOOTER_TAGS.enemy,
+                    })) {
+                        if (!w.alive(enemyId)) continue;
+                        const enemy = w.get<PhysicsBody>(enemyId, BODY);
+                        if (!enemy || !overlaps(player, enemy)) continue;
+
+                        despawn(enemyId);
+                        lives -= 1;
+                        events.emit('shooter:hit', { lives });
+                        if (lives <= 0) {
+                            lives = 0;
+                            over = true;
+                            break;
+                        }
+                    }
+                },
+            };
+
+            const syncSystem: SystemLike = {
+                id: 'shooter:sync',
+                order: 30,
+                update(w: WorldApi): void {
+                    for (const [id, view] of views) {
+                        const body = w.get<PhysicsBody>(id, BODY);
+                        if (!body) continue;
+                        view.g.x = body.x;
+                        view.g.y = body.y;
+                    }
+                },
+            };
+
+            world.addSystem(moveSystem);
+            world.addSystem(collisionSystem);
+            world.addSystem(syncSystem);
+
+            // ---------------------------------------------- 输入 / 射击 / 波次
+
+            const emitHud = (): void => {
+                events.emit<ShooterHudState>(SHOOTER_HUD, {
+                    score,
+                    lives,
+                    bullets: world.query(SHOOTER_TAGS.bullet).length,
+                    enemies: world.query(SHOOTER_TAGS.enemy).length,
+                    wave: waveIndex + 1,
+                    over,
+                    frame,
+                });
+            };
+
+            const smoothTo = (from: number, to: number, maxStep: number): number => {
+                const delta = to - from;
+                if (Math.abs(delta) <= maxStep) return to;
+                return from + Math.sign(delta) * maxStep;
+            };
+
+            const unsubscribe = ctx.engine.onStep((dtMs) => {
+                frame += 1;
+                const step = dtMs / 1000;
+
+                const player = world.get<PhysicsBody>(playerId, BODY);
+                if (player && !over) {
+                    if (input.pointer.down) {
+                        // 手指在飞机下方向上时不会挡住视野
+                        const maxStep = cfg.player.speed * 2 * step;
+                        player.x = smoothTo(player.x, input.pointer.x, maxStep);
+                        player.y = smoothTo(player.y, input.pointer.y - 44, maxStep);
+                    } else {
+                        const axis = input.axis('move');
+                        const maxStep = cfg.player.speed * step;
+                        player.x += axis.x * maxStep;
+                        player.y += axis.y * maxStep;
+                    }
+                    const r = cfg.player.radius;
+                    player.x = Math.min(width - r, Math.max(r, player.x));
+                    player.y = Math.min(height - r, Math.max(r, player.y));
+                }
+
+                if (over) {
+                    if (frame % 6 === 0) emitHud();
+                    return;
+                }
+
+                if (cfg.stress.enabled) {
+                    // 维持固定数量：被销毁/出界的立刻补回，数量稳定即压力稳定
+                    const bulletDeficit = cfg.stress.bullets - world.query(SHOOTER_TAGS.bullet).length;
+                    const enemyDeficit = cfg.stress.enemies - world.query(SHOOTER_TAGS.enemy).length;
+                    const refill = Math.min(6, Math.max(0, bulletDeficit));
+                    for (let i = 0; i < refill; i += 1) {
+                        spawnBullet(
+                            rng.int(24, width - 24),
+                            rng.int(Math.round(height * 0.4), height - 24),
+                        );
+                    }
+                    const enemyRefill = Math.min(4, Math.max(0, enemyDeficit));
+                    for (let i = 0; i < enemyRefill; i += 1) {
+                        spawnEnemy(rng.int(24, width - 24), rng.int(-120, -20), cfg.enemy.baseSpeed, 999);
+                    }
+                } else {
+                    fireAcc += dtMs;
+                    while (fireAcc >= cfg.player.fireIntervalMs) {
+                        fireAcc -= cfg.player.fireIntervalMs;
+                        if (player) spawnBullet(player.x, player.y - cfg.player.radius - 10);
+                    }
+
+                    const wave = cfg.waves[waveIndex % cfg.waves.length]!;
+                    spawnAcc += dtMs;
+                    while (spawnAcc >= wave.spawnEveryMs && waveSpawned < wave.count) {
+                        spawnAcc -= wave.spawnEveryMs;
+                        waveSpawned += 1;
+                        spawnEnemy(rng.int(30, width - 30), -30, wave.speed, wave.hp);
+                    }
+                    if (waveSpawned >= wave.count) {
+                        waveIndex += 1;
+                        waveSpawned = 0;
+                        spawnAcc = 0;
+                    }
+                }
+
+                if (frame % 12 === 0) emitHud();
+            });
+
+            teardown = () => {
+                unsubscribe();
+                world.removeSystem(moveSystem.id);
+                world.removeSystem(collisionSystem.id);
+                world.removeSystem(syncSystem.id);
+                for (const id of [...views.keys()]) {
+                    releaseView(id);
+                    world.destroy(id);
+                }
+                root.destroy({ children: true });
+            };
+        },
+        dispose() {
+            teardown?.();
+            teardown = null;
+        },
+    };
+}

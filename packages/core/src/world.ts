@@ -1,11 +1,7 @@
-import type { Components, EntityId, WorldApi } from '@loongbones-engine/contracts';
+import type { Components, EntityId, SystemLike, WorldApi } from '@loongbones-engine/contracts';
 
-export interface System {
-    readonly id: string;
-    /** 小的先跑，默认 0 */
-    readonly order?: number;
-    update(world: World, dtMs: number): void;
-}
+/** 与契约的 SystemLike 同形；core 不定义新语义，只保证排序与调用 */
+export type System = SystemLike;
 
 interface EntityRecord {
     tags: Set<string>;

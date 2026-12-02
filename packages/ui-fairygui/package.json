@@ -15,6 +15,9 @@
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
+  "dependencies": {
+    "@loongbones-engine/contracts": "workspace:*"
+  },
   "peerDependencies": {
     "pixi.js": "^8.22.0"
   },

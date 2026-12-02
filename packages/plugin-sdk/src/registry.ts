@@ -22,8 +22,13 @@ export const CAPABILITY_HINTS: Record<CapabilityKey, string> = {
  * 依赖用能力键表达而不是模块 id：模块 A 说"我要 ui"，谁来提供由装配现场决定，
  * 这样 aabb / box2d 二选一时插件代码完全不用改。
  */
-export function planModules(modules: readonly Module[]): Module[] {
+export function planModules(
+    modules: readonly Module[],
+    available: readonly CapabilityKey[] = [],
+): Module[] {
     const provider = new Map<CapabilityKey, Module>();
+    // 渲染器这类"装配前就已存在"的能力不在 modules 里，但模块可以依赖它
+    const preset = new Set<CapabilityKey>(available);
     for (const mod of modules) {
         for (const capability of mod.provides) {
             const existing = provider.get(capability);
@@ -50,6 +55,7 @@ export function planModules(modules: readonly Module[]): Module[] {
         for (const capability of mod.requires ?? []) {
             const dependency = provider.get(capability);
             if (!dependency) {
+                if (preset.has(capability)) continue;
                 throw new Error(
                     `模块 ${mod.id} 需要能力 "${capability}"，但没有任何已装配模块提供它。` +
                     `请安装 ${CAPABILITY_HINTS[capability]} 并加入 modules。`,
@@ -82,7 +88,7 @@ export async function assembleModules(
     modules: readonly Module[],
     initialCaps: Partial<CapabilityMap> = {},
 ): Promise<AssembleResult> {
-    const ordered = planModules(modules);
+    const ordered = planModules(modules, Object.keys(initialCaps) as CapabilityKey[]);
     const caps: Partial<CapabilityMap> = { ...initialCaps };
     const started: Module[] = [];
 
@@ -96,6 +102,9 @@ export async function assembleModules(
         rng: engine.rng,
         onStep(hook) {
             return engine.onStep(hook);
+        },
+        get<K extends CapabilityKey>(key: K): CapabilityMap[K] | undefined {
+            return caps[key];
         },
         provide<K extends CapabilityKey>(key: K, impl: CapabilityMap[K]): void {
             if (!current) throw new Error(`provide("${key}") 只能在模块 setup 期间调用`);
