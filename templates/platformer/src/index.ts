@@ -1,5 +1,12 @@
 import { Container, Graphics } from 'pixi.js';
-import type { AnimApi, AudioApi, GamePlugin, RenderApi, StorageApi } from '@loongbones-engine/contracts';
+import type {
+    AnimApi,
+    AudioApi,
+    AudioMusicHandle,
+    GamePlugin,
+    RenderApi,
+    StorageApi,
+} from '@loongbones-engine/contracts';
 import { createDebugDraw, type DebugDraw } from '@loongbones-engine/renderer-pixi';
 import { createCamera2D } from '@loongbones-engine/core';
 import { createPlatformerConfig, type PlatformerConfig } from './config.js';
@@ -170,6 +177,7 @@ export function createPlatformerPlugin(
     let unsubscribe: (() => void) | null = null;
     let playerRef: PlayerView | null = null;
     let dbg: DebugDraw | null = null;
+    let music: AudioMusicHandle | null = null;
 
     return {
         id: 'platformer',
@@ -188,6 +196,11 @@ export function createPlatformerPlugin(
                 if (!cfg.audio.enabled || !audio) return;
                 audio.play(`${cfg.audio.baseUrl}${name}.wav`, { volume: cfg.audio.volume });
             };
+
+            // BGM：单曲循环，暂停时挂起、恢复时从原位继续（音量独立于音效）
+            music = audio && cfg.audio.enabled && cfg.audio.music
+                ? audio.music(`${cfg.audio.baseUrl}bgm.wav`, { volume: cfg.audio.musicVolume })
+                : null;
 
             const stage = ctx.caps.render.stage as Container;
             const backdrop = createBackdrop(level, cfg.fx.parallax);
@@ -571,6 +584,8 @@ export function createPlatformerPlugin(
                     dyingMs <= 0
                 ) {
                     status = status === 'paused' ? 'playing' : 'paused';
+                    if (status === 'paused') music?.pause();
+                    else music?.resume();
                     sfx('pause');
                     emitHud();
                 }
@@ -683,6 +698,8 @@ export function createPlatformerPlugin(
         dispose(ctx) {
             unsubscribe?.();
             unsubscribe = null;
+            music?.stop();
+            music = null;
             dbg?.destroy();
             dbg = null;
             playerRef?.disposeArt();

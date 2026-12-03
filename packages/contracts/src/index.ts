@@ -163,10 +163,25 @@ export interface AudioHandle {
     readonly playing: boolean;
 }
 
+/** 背景音乐通道：单曲、可暂停恢复、音量独立于音效 */
+export interface AudioMusicHandle {
+    readonly playing: boolean;
+    readonly paused: boolean;
+    setVolume(volume: number): void;
+    pause(): void;
+    resume(): void;
+    stop(): void;
+}
+
 export interface AudioApi {
     play(key: string, opts?: { loop?: boolean; volume?: number }): AudioHandle;
     setVolume(volume: number): void;
     stopAll(): void;
+    /**
+     * 播放背景音乐。同一 URL 再次调用返回同一个 handle（不会重启曲目），
+     * 换 URL 会先停掉旧的。`loop` 默认 true。
+     */
+    music(url: string, opts?: { loop?: boolean; volume?: number }): AudioMusicHandle;
 }
 
 export interface StorageApi {

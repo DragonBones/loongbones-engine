@@ -82,6 +82,10 @@ export const platformerSchema = z.object({
         /** 音效目录，末尾要带斜杠 */
         baseUrl: z.string(),
         volume: z.number().min(0).max(1),
+        /** 背景音乐开关；关掉就不请求 bgm.wav */
+        music: z.boolean(),
+        /** 背景音乐音量，独立于音效 */
+        musicVolume: z.number().min(0).max(1),
     }),
     debug: z.object({
         /** 调试绘制：地形/实体轮廓、玩家碰撞盒与速度矢量、数值面板 */
@@ -128,6 +132,8 @@ export const platformerDefaults: Partial<PlatformerConfig> = {
         enabled: true,
         baseUrl: '/assets/sfx/',
         volume: 0.7,
+        music: true,
+        musicVolume: 0.35,
     },
     debug: {
         enabled: false,

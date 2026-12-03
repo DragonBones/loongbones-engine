@@ -54,6 +54,41 @@ function notes(t, dur, freqs, { noteMs = 110, gain = 0.65 } = {}) {
     };
 }
 
+/**
+ * 背景音乐：4 秒可循环（Am–F–C–G，每小节 1s）。
+ * 低音 + 五度 pad + 高音琶音；末尾 50ms 收尾，循环接点不会爆音。
+ */
+function bgm(dur = 4) {
+    const BAR = 1;
+    const PROG = [
+        [110, 55], // Am
+        [87.31, 43.65], // F
+        [130.81, 65.41], // C
+        [98, 49], // G
+    ];
+    const ARP = [0, 4, 7, 12];
+    return (i) => {
+        const t = i / RATE;
+        if (t > dur) return 0;
+        const bar = Math.floor(t / BAR);
+        const local = t - bar * BAR;
+        const [root, bass] = PROG[bar % PROG.length];
+
+        const low = Math.sin(2 * Math.PI * bass * t) * 0.16;
+        const pad = (Math.sin(2 * Math.PI * root * t) + 0.6 * Math.sin(2 * Math.PI * root * 1.5 * t)) * 0.06;
+
+        const step = Math.min(ARP.length - 1, Math.floor(local / 0.125));
+        const note = ARP[step];
+        const f = root * Math.pow(2, note / 12);
+        const noteLocal = local - step * 0.125;
+        const arpEnv = Math.pow(Math.max(0, 1 - noteLocal / 0.125), 2);
+        const arp = Math.sin(2 * Math.PI * f * noteLocal) * 0.2 * arpEnv;
+
+        const tail = Math.min(1, (dur - t) / 0.05);
+        return (low + pad + arp) * tail;
+    };
+}
+
 const SOUNDS = {
     // 起跳：短促上扬
     jump: { dur: 0.13, gen: (i) => chirp(i / RATE, 0.13, 340, 720, { curve: 2 })(i) },
@@ -67,6 +102,8 @@ const SOUNDS = {
     win: { dur: 0.62, gen: (i) => notes(i / RATE, 0.62, [523, 659, 784, 1047], { noteMs: 150, gain: 0.6 })(i) },
     // 暂停：轻点
     pause: { dur: 0.06, gen: (i) => chirp(i / RATE, 0.06, 900, 700, { curve: 2, gain: 0.35 })(i) },
+    // 背景音乐：循环，音量在配置里压
+    bgm: { dur: 4, gen: (i) => bgm(4)(i) },
 };
 
 function writeWav(path, gen, dur) {

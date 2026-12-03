@@ -7,9 +7,10 @@ interface FakeSource {
     stopped: boolean;
     loop: boolean;
     buffer: unknown;
+    startOffset: number;
     onended: (() => void) | null;
     connect(node: unknown): void;
-    start(): void;
+    start(when?: number, offset?: number): void;
     stop(): void;
 }
 
@@ -18,6 +19,7 @@ function fakeContext(): { ctx: AudioContext; gains: { value: number }[]; sources
     const sources: FakeSource[] = [];
     const ctx = {
         state: 'running',
+        currentTime: 0,
         destination: {},
         createGain() {
             const node = { gain: { value: 1 }, connect: () => undefined, disconnect: () => undefined };
@@ -30,10 +32,12 @@ function fakeContext(): { ctx: AudioContext; gains: { value: number }[]; sources
                 stopped: false,
                 loop: false,
                 buffer: null,
+                startOffset: 0,
                 onended: null,
                 connect: () => undefined,
-                start() {
+                start(_when?: number, offset?: number) {
                     source.started = true;
+                    source.startOffset = offset ?? 0;
                 },
                 stop() {
                     source.stopped = true;
@@ -43,7 +47,7 @@ function fakeContext(): { ctx: AudioContext; gains: { value: number }[]; sources
             sources.push(source);
             return source;
         },
-        decodeAudioData: async () => ({ duration: 1 }),
+        decodeAudioData: async () => ({ duration: 8 }),
         resume: async () => undefined,
         close: async () => undefined,
     };
@@ -146,5 +150,109 @@ describe('audio 模块', () => {
         expect(sources).toHaveLength(2);
         api.stopAll();
         expect(sources.every((s) => s.stopped)).toBe(true);
+    });
+});
+
+describe('BGM 通道', () => {
+    const okFetch = () =>
+        vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
+
+    it('加载后开始循环播放，同一 URL 复用同一个 handle', async () => {
+        vi.stubGlobal('fetch', okFetch());
+        const { ctx, sources } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        const track = api.music('/bgm.wav', { volume: 0.4 });
+        await flush();
+        expect(sources).toHaveLength(1);
+        expect(sources[0]!.loop).toBe(true);
+        expect(sources[0]!.startOffset).toBe(0);
+        expect(track.playing).toBe(true);
+
+        expect(api.music('/bgm.wav')).toBe(track);
+        expect(sources).toHaveLength(1);
+    });
+
+    it('暂停记录已播进度，恢复从偏移处继续', async () => {
+        vi.stubGlobal('fetch', okFetch());
+        const { ctx, sources } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+        const clock = ctx as unknown as { currentTime: number };
+
+        const track = api.music('/bgm.wav');
+        await flush();
+        clock.currentTime = 3;
+        track.pause();
+        expect(track.paused).toBe(true);
+        expect(track.playing).toBe(false);
+        expect(sources[0]!.stopped).toBe(true);
+
+        clock.currentTime = 5;
+        track.resume();
+        expect(track.paused).toBe(false);
+        expect(sources).toHaveLength(2);
+        expect(sources[1]!.startOffset).toBeCloseTo(3, 5);
+        expect(track.playing).toBe(true);
+    });
+
+    it('换曲目会停掉旧的一首', async () => {
+        vi.stubGlobal('fetch', okFetch());
+        const { ctx, sources } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        const first = api.music('/a.wav');
+        await flush();
+        const second = api.music('/b.wav');
+        expect(first.playing).toBe(false);
+        expect(sources[0]!.stopped).toBe(true);
+
+        await flush();
+        expect(second.playing).toBe(true);
+        expect(sources).toHaveLength(2);
+    });
+
+    it('音量夹在 0~1，并且走音乐自己的增益', async () => {
+        vi.stubGlobal('fetch', okFetch());
+        const { ctx, gains } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        const track = api.music('/bgm.wav', { volume: 2 });
+        await flush();
+        const musicGain = gains[gains.length - 1]!;
+        expect(musicGain.value).toBe(1);
+
+        track.setVolume(-0.5);
+        expect(musicGain.value).toBe(0);
+    });
+
+    it('加载中暂停不会启动，加载失败也不抛', async () => {
+        vi.stubGlobal('fetch', okFetch());
+        const { ctx, sources } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        const track = api.music('/bgm.wav');
+        track.pause();
+        await flush();
+        expect(sources).toHaveLength(0);
+        track.resume();
+        expect(sources).toHaveLength(1);
+        expect(sources[0]!.startOffset).toBe(0);
+
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, arrayBuffer: async () => new ArrayBuffer(8) })));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const broken = api.music('/missing.wav');
+        await flush();
+        expect(broken.playing).toBe(false);
+        warn.mockRestore();
     });
 });

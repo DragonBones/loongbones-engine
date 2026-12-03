@@ -1,4 +1,4 @@
-import type { AudioApi, AudioHandle, Module } from '@loongbones-engine/contracts';
+import type { AudioApi, AudioHandle, AudioMusicHandle, Module } from '@loongbones-engine/contracts';
 
 export interface AudioModuleOptions {
     /** 主音量（0~1），默认 1 */
@@ -16,6 +16,22 @@ interface ActiveVoice {
     stop(): void;
 }
 
+interface MusicState {
+    url: string;
+    loop: boolean;
+    volume: number;
+    buffer: AudioBuffer | null;
+    node: AudioBufferSourceNode | null;
+    gain: GainNode | null;
+    startedAt: number;
+    offset: number;
+    paused: boolean;
+    stopped: boolean;
+    handle: AudioMusicHandle | null;
+}
+
+const clamp01 = (value: number): number => (value < 0 ? 0 : value > 1 ? 1 : value);
+
 /**
  * 音频模块：`play(url)` 即发即用，加载与解码自动缓存。
  *
@@ -32,6 +48,7 @@ export function createAudioModule(options: AudioModuleOptions = {}): Module<'aud
     let context: AudioContext | null = options.context ?? null;
     let master: GainNode | null = null;
     let volume = options.masterVolume ?? 1;
+    let music: MusicState | null = null;
     let disposed = false;
     const ownsContext = !options.context;
 
@@ -139,6 +156,113 @@ export function createAudioModule(options: AudioModuleOptions = {}): Module<'aud
         stopAll(): void {
             for (const voice of [...voices]) voice.stop();
             voices.clear();
+            music?.handle?.stop();
+        },
+        music(url: string, musicOptions: { loop?: boolean; volume?: number } = {}): AudioMusicHandle {
+            if (music && music.url === url && !music.stopped) return music.handle as AudioMusicHandle;
+            music?.handle?.stop();
+
+            const state: MusicState = {
+                url,
+                loop: musicOptions.loop ?? true,
+                volume: clamp01(musicOptions.volume ?? 1),
+                buffer: null,
+                node: null,
+                gain: null,
+                startedAt: 0,
+                offset: 0,
+                paused: false,
+                stopped: false,
+                handle: null,
+            };
+
+            const startNode = (offset: number): void => {
+                if (!state.buffer || state.stopped || state.paused) return;
+                const ctx = ensureContext();
+                if (!state.gain) {
+                    state.gain = ctx.createGain();
+                    state.gain.gain.value = state.volume;
+                    state.gain.connect(master as GainNode);
+                }
+                const node = ctx.createBufferSource();
+                node.buffer = state.buffer;
+                node.loop = state.loop;
+                node.connect(state.gain);
+                node.onended = () => {
+                    if (state.node === node) state.node = null;
+                };
+                state.node = node;
+                state.startedAt = ctx.currentTime;
+                const duration = state.buffer.duration;
+                // 循环曲目暂停很久后再恢复，偏移要绕回曲内，否则 start 会直接抛
+                const from = duration > 0 ? offset % duration : 0;
+                node.start(0, from);
+            };
+
+            const handle: AudioMusicHandle = {
+                get playing(): boolean {
+                    return state.node !== null && !state.paused && !state.stopped;
+                },
+                get paused(): boolean {
+                    return state.paused;
+                },
+                setVolume(value: number): void {
+                    state.volume = clamp01(value);
+                    if (state.gain) state.gain.gain.value = state.volume;
+                },
+                pause(): void {
+                    if (state.stopped || state.paused) return;
+                    if (state.node && context) state.offset += context.currentTime - state.startedAt;
+                    state.paused = true;
+                    if (state.node) {
+                        try {
+                            state.node.stop();
+                        }
+                        catch {
+                            /* 还没 start */
+                        }
+                        state.node = null;
+                    }
+                },
+                resume(): void {
+                    if (state.stopped || !state.paused) return;
+                    state.paused = false;
+                    if (state.buffer) startNode(state.offset);
+                },
+                stop(): void {
+                    if (state.stopped) return;
+                    state.stopped = true;
+                    state.paused = false;
+                    if (state.node) {
+                        try {
+                            state.node.stop();
+                        }
+                        catch {
+                            /* 还没 start */
+                        }
+                        state.node = null;
+                    }
+                    state.gain?.disconnect();
+                    state.gain = null;
+                    if (music === state) music = null;
+                },
+            };
+
+            state.handle = handle;
+            music = state;
+
+            load(url)
+                .then((buffer) => {
+                    if (state.stopped) return;
+                    state.buffer = buffer;
+                    if (!state.paused) startNode(0);
+                })
+                .catch((error: unknown) => {
+                    state.stopped = true;
+                    console.warn(`[audio] BGM 加载失败 ${url}: ${String((error as Error)?.message ?? error)}`);
+                });
+
+            return handle;
         },
     };
 

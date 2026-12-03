@@ -62,7 +62,7 @@ loongbones validate
   "level": { "url": "level.json" },
   "player": { "jumpSpeed": 430 },     // 起跳初速，跳高 ≈ jumpSpeed² / 2g
   "camera": { "lerp": 0.1 },          // 相机跟随松紧
-  "audio":  { "volume": 0.65 },       // 0 静音
+  "audio":  { "volume": 0.65, "music": true, "musicVolume": 0.35 },  // 音效与 BGM 音量分开
   "debug":  { "enabled": false }      // true 时叠加碰撞盒/矢量线框，F1 热切换；hud 控制右上角数值面板
 }
 ```

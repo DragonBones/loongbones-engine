@@ -80,9 +80,11 @@ Celeste / TowerFall 是把这层做到极致的代表（整数像素 + remainder
 
 **音效**：`assets/sfx/*.wav` 由 `tools/make-sfx.mjs` 用公式合成（无版权问题、可重跑）。文件名固定：`jump / land / coin / hurt / win / pause`，插件按 `audio.baseUrl` 拼 URL，音量取 `audio.volume`。
 
+**背景音乐**：同一目录下的 `bgm.wav` 作为循环 BGM，走 `audio.music()` 的独立增益（`audio.musicVolume`）。`audio.music=false` 就不请求它；暂停时自动挂起、继续时从原位接着放，删掉文件也不影响其他音效。
+
 ```json
 // game.config.json
-{ "audio": { "enabled": true, "baseUrl": "/assets/sfx/", "volume": 0.65 },
+{ "audio": { "enabled": true, "baseUrl": "/assets/sfx/", "volume": 0.65, "music": true, "musicVolume": 0.35 },
   "fx": { "particles": true, "maxParticles": 120, "screenShake": 1, "parallax": true } }
 ```
 
