@@ -50,6 +50,7 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 
 ```bash
 corepack pnpm install
+corepack pnpm -r run build   # 先出 dist：CLI 与模板都从 dist 入口调用
 
 # 生成一个可运行的工程（--workspace 用 workspace:* 依赖，方便放进本仓库的 examples 下）
 node tools/cli/dist/bin.js create examples/my-shooter --workspace
@@ -115,8 +116,21 @@ corepack pnpm -r run build
 
 改动 `packages/*/src` 后要重新 build，示例消费的是 `dist`。
 
+推送前的本地门禁：启用仓库内的 hook，push 时会依次跑 typecheck / test / build，不过就不推。
+
+```bash
+git config core.hooksPath tools/hooks   # 每个克隆单独启用一次
+git push --no-verify                    # 临时跳过
+```
+
+远端 CI（`.github/workflows/ci.yml`）跑同一组检查，push 到 master 与提交 PR 时触发。
+
 ## 约定
 
 - ESM 相对导入必须带 `.js` 后缀。
-- 改过的包要重跑 typecheck / build；`examples/` 与 `docs/` 不进 git。
+- 改过的包要重跑 typecheck / build；`examples/` 与 `docs/` 只在本地验证用，不进 git。
 - 渲染帧与逻辑步是两条线：renderer 每帧把 `deltaMS` 喂给 `Engine.advance`，引擎按固定步长推进，掉帧只补有限的步数。
+
+## License
+
+MIT，见 [LICENSE](LICENSE)。
