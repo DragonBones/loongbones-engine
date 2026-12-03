@@ -71,6 +71,26 @@ const game = await createGame({ /* ... */ splash });
 
 换品牌只改 `logoSrc` / `title` / `accent`，`logoSrc: null` 就只显示字标；不想要启动画面就别传 `splash`。
 
+进度要反映真实资源加载就把加载函数传给 `preload`：它在渲染器和模块就绪之后、插件 setup 之前执行，`report(ratio, label)` 映射到进度条的中后段，插件装配接着走完剩下的区间。
+
+```ts
+const game = await createGame({
+    splash,
+    preload: async (report) => {
+        const files = ['/level.json', '/dragon/texture.png'];
+        let settled = 0;
+        await Promise.all(files.map(async (url) => {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(`${url} → ${res.status}`);
+            await res.arrayBuffer();
+            report(++settled / files.length, 'ASSETS');
+        }));
+    },
+});
+```
+
+`preload` 抛错按启动失败处理：错误文案留在启动画面上，渲染器与已装配模块一起回滚，不会半启动。
+
 ## 发布
 
 版本用 changesets 管：`corepack pnpm changeset` 记录改动 → `corepack pnpm run version` 落版本号 → `corepack pnpm run release` 构建后按依赖顺序发布到 npm（`workspace:*` 会被替换成实际版本号）。

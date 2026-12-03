@@ -38,6 +38,12 @@ export interface CreateGameOptions<M extends readonly Module[]> {
     engine?: EngineOptions;
     /** 启动画面：装配期推进度，首帧渲染后自动淡出 */
     splash?: SplashLike;
+    /**
+     * 资源预加载钩子：在渲染器与模块就绪之后、插件 setup 之前执行。
+     * 进度会映射到启动画面的 0.5 → 0.75 区间，插件阶段顺延到 0.75 → 1.0。
+     * 典型用法是 `(report) => assets.loadBundle('game', (r) => report(r, 'ASSETS'))`。
+     */
+    preload?: (report: (ratio: number, label?: string) => void) => Promise<void>;
     /** 逻辑步异常回调；不传则引擎记日志后停止（避免每帧刷屏） */
     onError?: (error: unknown, phase: EnginePhase) => void;
 }
@@ -92,6 +98,31 @@ export async function createGame<M extends readonly Module[]>(
     }
     splash?.setProgress(0.5, 'MODULES');
 
+    // 资源预加载：宿主在这里拉 bundle，进度接到启动画面；失败按启动失败处理
+    const hasPreload = typeof options.preload === 'function';
+    if (hasPreload) {
+        const report = (ratio: number, label = 'ASSETS'): void => {
+            const clamped = ratio < 0 ? 0 : ratio > 1 ? 1 : ratio;
+            splash?.setProgress(0.5 + 0.25 * clamped, label);
+        };
+        try {
+            report(0);
+            await options.preload!(report);
+            report(1);
+        }
+        catch (error) {
+            failBoot(error);
+            assembled.dispose();
+            handle.destroy();
+            engine.destroy();
+            throw error;
+        }
+    }
+
+    // 有 preload 时插件区间从 0.75 起，进度条不会先冲高再回退
+    const pluginBase = hasPreload ? 0.75 : 0.5;
+    const pluginSpan = hasPreload ? 0.25 : 0.4;
+
     const missing = new Map<string, CapabilityKey[]>();
     for (const plugin of plugins) {
         for (const key of plugin.requires ?? []) {
@@ -140,7 +171,10 @@ export async function createGame<M extends readonly Module[]>(
         for (const plugin of plugins) {
             await plugin.setup(ctx as unknown as AnyCtx);
             startedPlugins.push(plugin);
-            splash?.setProgress(0.5 + 0.4 * (startedPlugins.length / Math.max(1, plugins.length)), 'PLUGINS');
+            splash?.setProgress(
+                pluginBase + pluginSpan * (startedPlugins.length / Math.max(1, plugins.length)),
+                'PLUGINS',
+            );
         }
     } catch (error) {
         failBoot(error);

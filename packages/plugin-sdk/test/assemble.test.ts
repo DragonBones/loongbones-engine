@@ -150,8 +150,7 @@ describe('assembleModules', () => {
 });
 
 describe('createGame', () => {
-    it('插件 setup 拿到模块提供的能力', async () => {
-        const engineOptions = { stepMs: 10 };
+    it('插件 setup 拿到模块提供的能力', async () => {        const engineOptions = { stepMs: 10 };
         const setup = vi.fn();
         const game = await createGame({
             renderer: fakeRenderer(),
@@ -165,6 +164,85 @@ describe('createGame', () => {
         expect(setup).toHaveBeenCalledTimes(1);
         expect(setup.mock.calls[0]![0].caps.storage).toBe(storageStub);
         game.destroy();
+    });
+
+    it('preload 在插件 setup 之前跑，进度映射到 0.5~0.75', async () => {
+        const progress: Array<{ ratio: number; label?: string }> = [];
+        const order: string[] = [];
+        const splash = {
+            setProgress: (ratio: number, label?: string): void => {
+                progress.push({ ratio, label });
+            },
+            done: async (): Promise<void> => undefined,
+        };
+
+        const game = await createGame({
+            renderer: fakeRenderer(),
+            rendererOptions: { designWidth: 800, designHeight: 600 },
+            modules: [storageModule()],
+            plugins: [{ id: 'p', setup: (): void => { order.push('plugin'); } }],
+            config: fakeConfig,
+            splash,
+            preload: async (report): Promise<void> => {
+                order.push('preload:start');
+                report(0.5, 'ASSETS');
+                order.push('preload:end');
+            },
+        });
+
+        expect(order).toEqual(['preload:start', 'preload:end', 'plugin']);
+        const assets = progress.filter((p) => p.label === 'ASSETS');
+        expect(assets[0]!.ratio).toBeCloseTo(0.5, 5);
+        expect(assets[assets.length - 1]!.ratio).toBeCloseTo(0.75, 5);
+        const plugins = progress.filter((p) => p.label === 'PLUGINS');
+        expect(plugins[plugins.length - 1]!.ratio).toBeCloseTo(1, 5);
+        game.destroy();
+    });
+
+    it('没有 preload 时插件区间仍是 0.5~0.9 起算', async () => {
+        const progress: number[] = [];
+        const splash = {
+            setProgress: (ratio: number, label?: string): void => {
+                if (label === 'PLUGINS') progress.push(ratio);
+            },
+            done: async (): Promise<void> => undefined,
+        };
+        const game = await createGame({
+            renderer: fakeRenderer(),
+            rendererOptions: { designWidth: 800, designHeight: 600 },
+            plugins: [{ id: 'p', setup: () => undefined }],
+            config: fakeConfig,
+            splash,
+        });
+        expect(progress).toEqual([0.9]);
+        game.destroy();
+    });
+
+    it('preload 抛错时启动失败并回滚渲染器与模块', async () => {
+        const onRendererDestroy = vi.fn();
+        const onModuleDispose = vi.fn();
+        const failMessage = vi.fn();
+        const mod: Module<'storage'> = {
+            id: 'storage',
+            provides: ['storage'],
+            setup: (host): void => { host.provide('storage', storageStub); },
+            dispose: onModuleDispose,
+        };
+
+        await expect(createGame({
+            renderer: fakeRenderer(onRendererDestroy),
+            rendererOptions: { designWidth: 800, designHeight: 600 },
+            modules: [mod],
+            plugins: [{ id: 'p', setup: () => undefined }],
+            config: fakeConfig,
+            splash: { setProgress: () => undefined, done: async () => undefined, fail: failMessage },
+            preload: async () => { throw new Error('bundle 404'); },
+        })).rejects.toThrow(/bundle 404/);
+
+        expect(onModuleDispose).toHaveBeenCalledTimes(1);
+        expect(onRendererDestroy).toHaveBeenCalledTimes(1);
+        expect(failMessage).toHaveBeenCalledTimes(1);
+        expect(failMessage.mock.calls[0]![0]).toContain('bundle 404');
     });
 
     it('插件要求的能力缺失时启动失败并指出包名', async () => {

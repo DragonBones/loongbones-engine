@@ -63,6 +63,32 @@ async function main(): Promise<void> {
         },
         config,
         input,
+        // 启动画面进度来自真实资源下载：文件数走完就到 100%，失败按启动失败处理
+        preload: async (report) => {
+            const files = [
+                '/level.json',
+                '/assets/sfx/bgm.wav',
+                '/assets/sfx/coin.wav',
+                '/assets/sfx/hurt.wav',
+                '/assets/sfx/jump.wav',
+                '/assets/sfx/land.wav',
+                '/assets/sfx/pause.wav',
+                '/assets/sfx/win.wav',
+                '/brand/loongbones-mark.png',
+            ];
+            let settled = 0;
+            await Promise.all(files.map(async (url) => {
+                try {
+                    const res = await fetch(url);
+                    if (!res.ok) throw new Error(`${url} → ${res.status}`);
+                    await res.arrayBuffer();
+                }
+                finally {
+                    settled += 1;
+                    report(settled / files.length, 'ASSETS');
+                }
+            }));
+        },
         modules: [
             createStorageModule({ namespace: 'platformer' }),
             createAudioModule({ masterVolume: 0.8 }),
