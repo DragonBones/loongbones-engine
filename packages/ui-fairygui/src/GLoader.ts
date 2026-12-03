@@ -16,7 +16,7 @@ import type { PackageItem } from './PackageItem.js';
  * - 内容载体沿用 `display/MovieClip`（它继承 Image，天然支持 fill 裁剪），与 egret 版结构一致。
  * - `ui://` 走 UIPackage 同步取资源；外部 URL 走 pixi `Assets.load`（异步），用 token 防竞态。
  * - 九宫格（scale9Grid）已接 NineSliceSprite：图集图按 scale9Grid 切边，拉伸时不糊角；
- *   平铺（scaleByTile）仍未接，仍按整图缩放。
+ *   平铺（scaleByTile）走 TilingSprite，按原图尺寸重复铺满。
  * - 失败占位（UIConfig.loaderErrorSign + GObjectPool）暂未移植，失败只 `console.warn` 并留空。
  */
 export class GLoader extends GObject {
@@ -262,9 +262,12 @@ export class GLoader extends GObject {
             this._content.texture = tex;
             if (pi.smoothing === false)
                 tex.source.scaleMode = 'nearest';
-            // 九宫格底图：拉伸时四角保持原样，只铺中间与四条边
+            // 九宫格/平铺底图：拉伸时角不糊，或按原图重复铺满
             const grid = pi.scale9Grid;
-            if (grid) {
+            if (pi.scaleByTile) {
+                this._content.useTiling(tex);
+            }
+            else if (grid) {
                 this._content.useScale9(tex, {
                     left: grid.x,
                     top: grid.y,
@@ -434,6 +437,7 @@ export class GLoader extends GObject {
 
         this._content.frames = [];
         this._content.clearScale9();
+        this._content.clearTiling();
         this._content.texture = Texture.EMPTY;
 
         if (this._content2) {

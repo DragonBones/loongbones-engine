@@ -1,4 +1,4 @@
-import { Graphics, NineSliceSprite, Sprite, Texture } from 'pixi.js';
+import { Graphics, NineSliceSprite, Sprite, Texture, TilingSprite } from 'pixi.js';
 import { FillMethod } from '../FieldTypes.js';
 import { GTimers } from '../utils/GTimers.js';
 import { fillImage } from './FillUtils.js';
@@ -23,6 +23,9 @@ export class Image extends Sprite {
     private _nineTexture: Texture | null = null;
     private _nineInsets: Scale9Insets | null = null;
 
+    private _tiling: TilingSprite | null = null;
+    private _tilingTexture: Texture | null = null;
+
     public constructor() {
         super();
     }
@@ -33,8 +36,13 @@ export class Image extends Sprite {
      * pixi 的 Sprite 只会整图缩放（角跟着拉伸，所以按钮/面板边框会糊），
      * 九宫格改由 NineSliceSprite 绘制：自身 texture 清空，改成子对象。
      * 边距加起来超过纹理尺寸时（数据坏了）返回 false，调用方退回整图拉伸。
+     *
+     * 注：v8 之后 Sprite 严格来说不是 Container，addChild 会打一条弃用警告；
+     * 目前 8.x 仍允许，且子对象确实进了渲染树。等 pixi 真移除时再换成外层 Container。
      */
     public useScale9(texture: Texture, insets: Scale9Insets): boolean {
+        if (this._tiling)
+            this.clearTiling();
         const left = Math.max(0, Math.round(insets.left));
         const top = Math.max(0, Math.round(insets.top));
         const right = Math.max(0, Math.round(insets.right));
@@ -91,15 +99,62 @@ export class Image extends Sprite {
         return this._nineInsets;
     }
 
-    /** 目标尺寸：九宫格走 NineSliceSprite 的 width/height，普通图仍按 Sprite 缩放 */
+    /** 目标尺寸：九宫格/平铺走各自尺寸，普通图仍按 Sprite 缩放 */
     public setContentSize(w: number, h: number): void {
         if (this._nine) {
             this._nine.width = w;
             this._nine.height = h;
             return;
         }
+        if (this._tiling) {
+            this._tiling.width = w;
+            this._tiling.height = h;
+            return;
+        }
         this.width = w;
         this.height = h;
+    }
+
+    /**
+     * 平铺渲染（scaleByTile）：按原图尺寸重复铺满目标区域，不缩放。
+     * 与九宫格互斥，启用时会关掉九宫格。
+     */
+    public useTiling(texture: Texture): void {
+        if (this._nine)
+            this.clearScale9();
+
+        if (!this._tiling) {
+            this._tiling = new TilingSprite({
+                texture,
+                width: texture.width,
+                height: texture.height,
+            });
+            this._tiling.eventMode = 'none';
+            this._tiling.label = 'img-tiling';
+            this.addChild(this._tiling);
+        }
+        else {
+            this._tiling.texture = texture;
+        }
+
+        this._tilingTexture = texture;
+        this.texture = Texture.EMPTY;
+    }
+
+    public clearTiling(): void {
+        if (!this._tiling)
+            return;
+        this.removeChild(this._tiling);
+        this._tiling.destroy({ texture: false, textureSource: false });
+        this._tiling = null;
+        const texture = this._tilingTexture;
+        this._tilingTexture = null;
+        if (texture)
+            this.texture = texture;
+    }
+
+    public get tilingActive(): boolean {
+        return this._tiling !== null;
     }
 
     public get color(): number {
