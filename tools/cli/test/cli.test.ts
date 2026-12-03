@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createProject, validateProject } from '../src/commands';
+import { buildDescribe, writeSchemas } from '../src/describe';
 import { run } from '../src/index';
 
 const dirs: string[] = [];
@@ -169,6 +170,66 @@ describe('platformer 模板', () => {
         const target = path.join(base, 'pf-cli');
         expect(await run(['create', target, '--template', 'platformer'], () => undefined)).toBe(0);
         expect(await run(['validate', target], () => undefined)).toBe(0);
+    });
+});
+
+describe('describe', () => {
+    it('输出可解析的 JSON，覆盖能力、模板与规则', () => {
+        const doc = buildDescribe();
+        const round = JSON.parse(JSON.stringify(doc)) as typeof doc;
+
+        expect(round.schemaVersion).toBe(1);
+        expect(round.cli.version).toMatch(/^\d+\.\d+\.\d+/);
+        expect(round.capabilities.map((c) => c.key).sort()).toEqual([
+            'anim',
+            'audio',
+            'physics',
+            'render',
+            'storage',
+            'ui',
+        ]);
+        expect(round.templates.map((t) => t.name).sort()).toEqual(['platformer', 'shooter']);
+        expect(round.commands.some((c) => c.name === 'describe')).toBe(true);
+        expect(round.rules.length).toBeGreaterThanOrEqual(4);
+    });
+
+    it('模板 schema 与 zod 定义一致（required / optional 不漂移）', () => {
+        const doc = buildDescribe();
+        const platformer = doc.templates.find((t) => t.name === 'platformer');
+        if (!platformer?.levelSchema) throw new Error('platformer 缺少 levelSchema');
+
+        const level = platformer.levelSchema as {
+            required: string[];
+            properties: Record<string, { items?: { required?: string[] } }>;
+        };
+        expect(level.required).toEqual(['spawn', 'goal', 'solids']);
+        expect(Object.keys(level.properties).sort()).toEqual([
+            'bounds',
+            'coins',
+            'goal',
+            'hazards',
+            'killY',
+            'moving',
+            'solids',
+            'spawn',
+        ]);
+        // oneWay 是可选字段，不能出现在 required 里
+        expect(level.properties.solids.items?.required).toEqual(['x', 'y', 'w', 'h']);
+        expect(platformer.configDefaults.player.runSpeed).toBe(260);
+    });
+
+    it('--write 把 schema 落成文件', async () => {
+        const dir = await tempDir();
+        const written = writeSchemas(dir);
+        expect(written.length).toBe(3);
+
+        const level = JSON.parse(await readFile(path.join(dir, 'platformer.level.schema.json'), 'utf8')) as {
+            type: string;
+            required: string[];
+        };
+        expect(level.type).toBe('object');
+        expect(level.required).toContain('spawn');
+        expect(written.every((file) => file.startsWith(path.resolve(dir)))).toBe(true);
     });
 });
 

@@ -48,7 +48,23 @@ Key rules:
 | `@loongbones-engine/engine` | Meta package: one re-export of the base set a shoot-'em-up needs; optional capabilities still register explicitly |
 | `@loongbones-engine/template-shoot-em-up` | Vertical shoot-'em-up template (waves, pooling, collision, pressure mode) |
 | `@loongbones-engine/template-platformer` | Side-scrolling platformer template (hand-rolled character controller, three terrain kinds, pose/particle/SFX presentation) |
-| `@loongbones-engine/cli` | `loongbones create/validate/preview/build` (templates: shooter / platformer) |
+| `@loongbones-engine/cli` | `loongbones create/validate/preview/build/describe` (templates: shooter / platformer) |
+
+## Built for agents
+
+The primary consumer of this engine is a coding agent, not a human. Mature 2D engines already exist; what is missing is one an agent can learn in a single call and iterate on without looking at pixels. That shapes the API:
+
+```bash
+npx @loongbones-engine/cli describe                    # one JSON: commands, capabilities, templates, schemas, defaults, rules, error formats
+npx @loongbones-engine/cli describe --write schemas/   # same schemas as files, for editors
+```
+
+- Schemas are generated from the zod definitions that validate at runtime, so the agent and the engine agree by construction: `platformer.config.schema.json` / `platformer.level.schema.json` are the very objects `validate` uses. No hand-written parallel schema.
+- `describe` enumerates the state space — every capability key with its package and factory, every template with its defaults, and the hard rules an agent must not violate.
+- `validate` exits non-zero with `path: message` lines, so a failed generation is repairable without reading source code.
+- `AGENTS.md` is the terse entry point; `describe` is the truth.
+
+Gameplay content lives in two JSON files (`game.config.json` and `public/level.json`); `src/` is scaffolding. A visual editor for the level JSON is planned and will read the same schema.
 
 ## Quick start
 

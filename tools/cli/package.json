@@ -27,7 +27,8 @@
   "dependencies": {
     "@loongbones-engine/config": "workspace:*",
     "@loongbones-engine/template-platformer": "workspace:*",
-    "@loongbones-engine/template-shoot-em-up": "workspace:*"
+    "@loongbones-engine/template-shoot-em-up": "workspace:*",
+    "zod-to-json-schema": "3.24.5"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

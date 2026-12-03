@@ -1,7 +1,10 @@
 import { buildProject, createProject, isTemplateName, previewProject, TEMPLATES, validateProject, type TemplateName } from './commands.js';
+import { buildDescribe, writeSchemas } from './describe.js';
 
 export type { CreateOptions, CreateResult, TemplateName, ValidateResult } from './commands.js';
 export { buildProject, createProject, isTemplateName, previewProject, TEMPLATES, validateProject } from './commands.js';
+export type { DescribeDoc } from './describe.js';
+export { buildDescribe, writeSchemas } from './describe.js';
 
 const USAGE = `loongbones <command> [options]
 
@@ -13,12 +16,16 @@ const USAGE = `loongbones <command> [options]
   validate [dir]      校验 game.config.json（平台工程连带校验 level.json）
   preview [dir]       起 vite 开发服务器（--port 指定端口）
   build [dir]         产出 dist
+  describe            输出引擎全部机器可读信息（能力/模板/schema/规则），默认 JSON
+      --write <dir>      把 config/level schema 落成 .json 文件（编辑器用）
 
 示例：
   loongbones create examples/my-shooter --workspace
   loongbones create examples/my-platformer --template platformer --workspace
   loongbones validate
   loongbones preview --port 5180
+  loongbones describe > engine.json
+  loongbones describe --write schemas/
 `;
 
 function takeFlag(args: string[], flag: string): boolean {
@@ -68,6 +75,17 @@ export async function run(argv: readonly string[], log: (line: string) => void =
         log(`已生成 ${result.files.length} 个文件 → ${result.dir}`);
         for (const file of result.files) log(`  ${file}`);
         log('下一步：安装依赖后运行 loongbones preview');
+        return 0;
+    }
+    if (command === 'describe') {
+        const writeDir = takeOption(args, '--write');
+        if (writeDir) {
+            const files = writeSchemas(writeDir);
+            log(`已写出 ${files.length} 个 schema 文件：`);
+            for (const file of files) log(`  ${file}`);
+            return 0;
+        }
+        log(JSON.stringify(buildDescribe(), null, 2));
         return 0;
     }
 

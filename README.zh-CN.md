@@ -50,7 +50,23 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 | `@loongbones-engine/engine` | 元包：一把 re-export 跑打飞机所需的基础包，可选能力仍显式注册 |
 | `@loongbones-engine/template-shoot-em-up` | 竖版打飞机玩法模板（波次、对象池、碰撞、压力模式） |
 | `@loongbones-engine/template-platformer` | 横版平台跳跃玩法模板（自研角色控制器、三样地形、姿态/粒子/音效表现层） |
-| `@loongbones-engine/cli` | `loongbones create/validate/preview/build`（模板：shooter / platformer） |
+| `@loongbones-engine/cli` | `loongbones create/validate/preview/build/describe`（模板：shooter / platformer） |
+
+## 为智能体而设计
+
+这个引擎的第一使用方是编程智能体，不是人。成熟的 2D 引擎已经很多，缺的是「智能体一次调用就能学会、不看画面也能迭代」的那一个。所以 API 按这个目标收：
+
+```bash
+npx @loongbones-engine/cli describe                    # 一份 JSON：命令、能力、模板、schema、默认值、硬规则、错误格式
+npx @loongbones-engine/cli describe --write schemas/   # 同样内容的 schema 文件，给编辑器读
+```
+
+- schema 直接从运行时校验用的 zod 定义生成，`platformer.config.schema.json` / `platformer.level.schema.json` 就是 `validate` 用的那两份对象，不存在手写副本漂移的问题。
+- `describe` 把状态空间列全：每个能力键对应哪个包、哪个工厂，每个模板的默认值，以及智能体不许踩的硬规则。
+- `validate` 失败时退出码非 0，逐行给 `path: message`，生成错了不用读源码就能修。
+- `AGENTS.md` 是入口，`describe` 是真相。
+
+玩法内容只落在两个 JSON 文件（`game.config.json`、`public/level.json`），`src/` 是脚手架。关卡 JSON 的可视化编辑器在计划中，会读同一份 schema。
 
 ## 快速开始
 
