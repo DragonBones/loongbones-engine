@@ -136,6 +136,37 @@ importers:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
 
+  examples/m5-reskin:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/input':
+        specifier: workspace:*
+        version: link:../../packages/input
+      '@loongbones-engine/physics-aabb':
+        specifier: workspace:*
+        version: link:../../packages/physics-aabb
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      '@loongbones-engine/template-shoot-em-up':
+        specifier: workspace:*
+        version: link:../../templates/shoot-em-up
+      '@loongbones-engine/ui-fairygui':
+        specifier: workspace:*
+        version: link:../../packages/ui-fairygui
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
   examples/m7-anim:
     dependencies:
       '@loongbones-engine/anim-dragonbones':
@@ -289,6 +320,9 @@ importers:
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
 
   packages/physics-aabb:
     dependencies:

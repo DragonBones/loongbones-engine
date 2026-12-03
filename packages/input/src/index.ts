@@ -128,11 +128,13 @@ export class KeyboardInput implements InputApi {
         if (this.preventDefault) ev.preventDefault();
         // 键盘自动重复：不重复计入 pressed
         if (this.codesDown.has(ev.code)) return;
-        this.codesDown.add(ev.code);
+        // 注意这里不能先 add 再判断：add 之后 isDown 立刻为 true，
+        // 条件就永远不成立，justPressed 会整体失效。
         for (const action of actions) {
             // 同一 action 可能绑了多个键，任一键按下就算一次按下
             if (!this.isDown(action)) this.pendingPressed.add(action);
         }
+        this.codesDown.add(ev.code);
     };
 
     private onKeyUp = (ev: KeyboardEvent): void => {
