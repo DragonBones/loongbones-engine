@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,13 @@ import { spawn } from 'node:child_process';
 const TEMPLATE_ROOT = fileURLToPath(new URL('../templates', import.meta.url));
 
 const SHIPPED_VERSION = '^0.1.0';
+
+/** 这些扩展名按二进制原样复制：走 utf8 读会被解码再编码，图片直接坏掉 */
+const BINARY_EXTENSIONS = new Set([
+    '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp',
+    '.ogg', '.mp3', '.wav', '.m4a', '.mp4', '.webm',
+    '.ttf', '.otf', '.woff', '.woff2', '.fnt',
+]);
 
 export interface CreateOptions {
     target: string;
@@ -62,6 +69,12 @@ export async function createProject(options: CreateOptions): Promise<CreateResul
         const relative = path.relative(templateDir, source).split(path.sep).join('/');
         const destination = path.join(target, relative);
         await mkdir(path.dirname(destination), { recursive: true });
+
+        if (BINARY_EXTENSIONS.has(path.extname(source).toLowerCase())) {
+            await copyFile(source, destination);
+            written.push(relative);
+            continue;
+        }
 
         const text = await readFile(source, 'utf8');
         const rendered = text

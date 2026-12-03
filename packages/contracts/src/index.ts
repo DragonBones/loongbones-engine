@@ -184,6 +184,11 @@ export interface DisplayFactoryApi {
     text(value: string, style?: unknown): unknown;
     tilingSprite(texture: unknown, width: number, height: number): unknown;
     texture(key: string): unknown;
+    /**
+     * 按 URL 加载纹理（同一 URL 只加载/下载一次）。
+     * 可选：能力桩可以不实现，调用方必须准备好退回程序化图形。
+     */
+    loadTexture?(url: string): Promise<unknown>;
 }
 
 export interface RenderApi {

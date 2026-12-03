@@ -23,6 +23,24 @@ pnpm dev
 loongbones validate
 ```
 
+## 换皮
+
+只改 `game.config.json` 的 `sprites`，再替换 `public/assets/` 里的图，不用碰代码：
+
+```json
+"sprites": {
+  "player": "assets/player.png",
+  "enemy": "assets/enemy.png",
+  "bullet": "assets/bullet.png",
+  "background": { "src": "assets/bg.png", "speed": 60 }
+}
+```
+
+- 路径相对页面根目录，放在 `public/assets/` 下即可（`vite build` 会把 `public/` 原样拷进产物）
+- 贴图以自身中心对齐碰撞圆，所以选图时让**主体视觉尺寸接近配置里的半径**（默认玩家 13、敌机 15、子弹 4，半径即半个宽度）
+- `background.speed` 是每秒滚动像素数，`0` 表示静止
+- 删掉整个 `sprites` 字段（或删掉其中某一项），该对象会退回内置几何图形，方便先跑通再逐步换图；某张图 404 也不会拦住开局，只会在控制台警告
+
 ## 结构
 
 - `src/main.ts`：装配渲染器、物理、UI 与玩法插件，全部通过 `createGame` 的能力表接起来

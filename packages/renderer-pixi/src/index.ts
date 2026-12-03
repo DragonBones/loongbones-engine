@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
+import { Application, Assets, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type {
     DisplayFactoryApi,
     RenderApi,
@@ -104,6 +104,20 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
     globalThis.addEventListener('resize', onResize);
     layout();
 
+    // 同一 URL 只加载一次；失败时删掉缓存项，允许下次重试。
+    // 缓存挂在实例上而不是模块级，避免 destroy 后拿到已销毁的纹理。
+    const textureCache = new Map<string, Promise<Texture>>();
+    const loadTexture = (url: string): Promise<Texture> => {
+        const cached = textureCache.get(url);
+        if (cached) return cached;
+        const pending = Assets.load<Texture>(url).catch((error: unknown) => {
+            textureCache.delete(url);
+            throw error;
+        });
+        textureCache.set(url, pending);
+        return pending;
+    };
+
     const factory: DisplayFactoryApi = {
         container: () => new Container(),
         sprite: (texture) => new Sprite(texture as Texture | undefined),
@@ -112,6 +126,7 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
         tilingSprite: (texture, width, height) =>
             new TilingSprite({ texture: texture as Texture, width, height }),
         texture: (key) => Texture.from(key),
+        loadTexture,
     };
 
     const render: RenderApi = {
@@ -172,6 +187,7 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
         },
         destroy(): void {
             globalThis.removeEventListener('resize', onResize);
+            textureCache.clear();
             app.destroy(true, { children: true });
         },
         onTick(cb: (dtMs: number) => void): Unsubscribe {

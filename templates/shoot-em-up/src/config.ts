@@ -33,6 +33,24 @@ export const shooterSchema = z.object({
         /** 压力模式下压低弹速，避免还没堆满就飞出屏幕 */
         bulletSpeed: z.number().positive(),
     }),
+    /**
+     * 贴图（换皮入口）。填了就加载贴图，没填退回程序化几何图形。
+     * 换皮 = 改这里指向的文件 + 替换图片，不动引擎与模板代码。
+     */
+    sprites: z
+        .object({
+            player: z.string().min(1).optional(),
+            enemy: z.string().min(1).optional(),
+            bullet: z.string().min(1).optional(),
+            background: z
+                .object({
+                    src: z.string().min(1),
+                    /** 背景每秒滚动多少像素（0 = 静止） */
+                    speed: z.number().nonnegative(),
+                })
+                .optional(),
+        })
+        .optional(),
 });
 
 export type ShooterConfig = z.infer<typeof shooterSchema>;

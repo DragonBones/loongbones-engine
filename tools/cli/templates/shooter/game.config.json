@@ -12,5 +12,11 @@
     "enabled": false,
     "bullets": 300,
     "enemies": 40
+  },
+  "sprites": {
+    "player": "assets/player.png",
+    "enemy": "assets/enemy.png",
+    "bullet": "assets/bullet.png",
+    "background": { "src": "assets/bg.png", "speed": 60 }
   }
 }

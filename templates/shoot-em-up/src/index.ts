@@ -1,4 +1,4 @@
-import { Graphics, Container } from 'pixi.js';
+import { Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import type {
     EntityId,
     GamePlugin,
@@ -46,7 +46,8 @@ export interface ShooterOptions {
 type Kind = 'player' | 'bullet' | 'enemy';
 
 interface View {
-    g: Graphics;
+    /** 每个实体的显示容器：里面有贴图或几何图形，位置由 sync 系统统一写 */
+    g: Container;
     kind: Kind;
 }
 
@@ -69,7 +70,7 @@ export function createShooterPlugin(
     return {
         id: 'shoot-em-up',
         requires: ['render', 'physics'],
-        setup(ctx) {
+        async setup(ctx) {
             const render = ctx.caps.render;
             const physics = ctx.caps.physics;
             const world = ctx.world;
@@ -84,6 +85,45 @@ export function createShooterPlugin(
 
             const root = render.factory.container() as Container;
             (render.stage as Container).addChild(root);
+
+            // ---------------------------------------------------------- 贴图加载
+            // 配了 sprites 就先用图；没配或加载失败一律退回几何图形，保证能开局
+            const textures: Partial<Record<Kind, Texture>> = {};
+            const sprites = cfg.sprites;
+            const loadTexture = render.factory.loadTexture;
+
+            let background: TilingSprite | null = null;
+            let backgroundSpeed = 0;
+
+            if (sprites && loadTexture) {
+                const wanted = (['player', 'enemy', 'bullet'] as const).filter((kind) => sprites[kind]);
+                await Promise.all(
+                    wanted.map(async (kind) => {
+                        try {
+                            textures[kind] = (await loadTexture(sprites[kind]!)) as Texture;
+                        } catch (error) {
+                            console.warn(`[shoot-em-up] ${kind} 贴图加载失败，退回几何图形`, error);
+                        }
+                    }),
+                );
+
+                if (sprites.background) {
+                    try {
+                        const texture = (await loadTexture(sprites.background.src)) as Texture;
+                        background = render.factory.tilingSprite(
+                            texture,
+                            width,
+                            height,
+                        ) as TilingSprite;
+                        background.position.set(0, 0);
+                        // 加在最底层，后面的实体视图都叠在它上面
+                        root.addChildAt(background, 0);
+                        backgroundSpeed = sprites.background.speed;
+                    } catch (error) {
+                        console.warn('[shoot-em-up] 背景图加载失败', error);
+                    }
+                }
+            }
 
             const bulletSpeedForStep = cfg.stress.enabled
                 ? cfg.stress.bulletSpeed
@@ -113,18 +153,32 @@ export function createShooterPlugin(
                 return g;
             };
 
-            const acquireView = (kind: Kind): Graphics => {
-                const g = pool.acquire<Graphics>(
+            /**
+             * 有贴图就建精灵（锚点居中，和碰撞圆同心），否则退回几何图形。
+             * 两种都是 Container 的子类，直接当视图根用，不再多包一层。
+             */
+            const buildArt = (kind: Kind): Container => {
+                const texture = textures[kind];
+                if (texture) {
+                    const sprite = new Sprite(texture);
+                    sprite.anchor.set(0.5);
+                    return sprite;
+                }
+                return drawShape(kind);
+            };
+
+            const acquireView = (kind: Kind): Container => {
+                const box = pool.acquire<Container>(
                     `view:${kind}`,
-                    () => drawShape(kind),
+                    () => buildArt(kind),
                     (item) => {
                         item.visible = false;
                         item.position.set(0, 0);
                     },
                 );
-                g.visible = true;
-                root.addChild(g);
-                return g;
+                box.visible = true;
+                root.addChild(box);
+                return box;
             };
 
             const releaseView = (id: EntityId): void => {
@@ -297,6 +351,10 @@ export function createShooterPlugin(
             const unsubscribe = ctx.engine.onStep((dtMs) => {
                 frame += 1;
                 const step = dtMs / 1000;
+
+                if (background && backgroundSpeed > 0) {
+                    background.tilePosition.y += backgroundSpeed * step;
+                }
 
                 const player = world.get<PhysicsBody>(playerId, BODY);
                 if (player && !over) {

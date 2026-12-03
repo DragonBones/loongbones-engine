@@ -36,6 +36,17 @@ describe('create', () => {
         expect(html).toContain('<title>demo-game</title>');
     });
 
+    it('图片等二进制资源按字节原样复制', async () => {
+        const base = await tempDir();
+        const target = path.join(base, 'art-game');
+        await createProject({ target });
+
+        const png = await readFile(path.join(target, 'public/assets/player.png'));
+        // 走 utf8 读会把 0x89 之类非法字节替换成 U+FFFD（EF BF BD），PNG 头就没了
+        expect(png.subarray(0, 8).toString('hex')).toBe('89504e470d0a1a0a');
+        expect(png.length).toBeGreaterThan(0);
+    });
+
     it('不带 --workspace 时写发布版本号', async () => {
         const base = await tempDir();
         const target = path.join(base, 'solo');
