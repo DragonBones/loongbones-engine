@@ -104,7 +104,8 @@ Celeste / TowerFall 是把这层做到极致的代表（整数像素 + remainder
 ```
 
 - **自动贴合**：加载完成后用 stand 帧的包围盒算缩放，把骨架"水平居中 + 脚底对齐"到角色碰撞框（20×36），不需要手工调 scale/offset。个别骨架脚底不在包围盒底部时，用 `offsetX / offsetY` 微调。
-- **姿态映射**：`idle→stand`、`run→walk`、`jump→jump`、`fall→fall`、`hurt→fail`。美术命名不同就在 skin 里写 `idle/run/jump/fall/hurt` 覆盖。
+- **朝向**：骨架本身是朝左的给 `"flipX": true`，内部先水平镜像一次，`facing=1` 就表示朝右；外层的左右翻转照常工作。
+- **姿态映射**：`idle→stand`、`run→walk`、`jump→jump`、`fall→fall`、`hurt→fail`。判定口径是"离地且 `vy<0` 就是上升 → jump，其余离地 → fall"，所以上升全程都用 jump，落地前才切 fall。美术命名不同就在 skin 里写 `idle/run/jump/fall/hurt` 覆盖（想让下落也用 jump，把 `fall` 写成 `"jump"` 即可）。
 - **不重置动画**：只有姿态变化才切动画，walk 不会每帧回到第一帧。
 - **降级**：没装 `anim` 模块、资源 404、骨架名写错，都会 `log.warn` 后回退几何体，不会黑屏。
 - 骨骼模式下关掉了"倒地旋转"（由 fail 动画自己演），挤压回弹和受击闪烁仍由外层负责。

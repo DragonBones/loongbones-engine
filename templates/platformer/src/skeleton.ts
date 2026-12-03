@@ -35,6 +35,49 @@ export interface SkeletonSkin extends Partial<SkeletonAnimations> {
     /** 贴合后的像素微调 */
     offsetX?: number;
     offsetY?: number;
+    /**
+     * 骨架本身朝左时置 true：内部先水平镜像一次，让"朝右"成为默认朝向。
+     * 外层的朝向翻转照样工作，最终 facing=1 就是朝右。
+     */
+    flipX?: boolean;
+}
+
+export interface FitBox {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+}
+
+export interface FitTransform {
+    scaleX: number;
+    scaleY: number;
+    x: number;
+    y: number;
+}
+
+/**
+ * 把骨架包围盒贴合到角色框：水平居中、脚底对齐。
+ *
+ * 纯函数，方便单测——尤其是镜像时 x 偏移的符号，很容易写反：
+ * `node.position.x + 局部x * f * scale`，要让包围盒中心落在 `playerWidth/2`，
+ * 所以 position.x = playerWidth/2 - 中心x * f * scale（f 为 ±1）。
+ */
+export function computeFit(
+    bounds: FitBox,
+    playerWidth: number,
+    playerHeight: number,
+    options: { heightRatio?: number; flipX?: boolean; offsetX?: number; offsetY?: number } = {},
+): FitTransform | null {
+    if (!(bounds.width > 1) || !(bounds.height > 1)) return null;
+    const scale = (playerHeight * (options.heightRatio ?? 1)) / bounds.height;
+    const f = options.flipX ? -1 : 1;
+    return {
+        scaleX: f * scale,
+        scaleY: scale,
+        x: playerWidth / 2 - (bounds.x + bounds.width / 2) * f * scale + (options.offsetX ?? 0),
+        y: playerHeight - (bounds.y + bounds.height) * scale + (options.offsetY ?? 0),
+    };
 }
 
 export function animationForPose(pose: Pose, map: SkeletonAnimations = DEFAULT_SKELETON_ANIMATIONS): string {
@@ -80,7 +123,7 @@ export class SkeletonArt implements ArtLayer {
 
         // 首帧先按估算缩放，避免骨架以原始尺寸（通常是几百像素高）闪一下
         const estimate = (playerHeight * (skin.heightRatio ?? 1)) / (skin.nativeHeight ?? 700);
-        this.node.scale.set(estimate);
+        this.node.scale.set(skin.flipX ? -estimate : estimate, estimate);
         this.node.position.set(playerWidth / 2, playerHeight);
 
         this.handle.play(map.idle, true);
@@ -98,15 +141,15 @@ export class SkeletonArt implements ArtLayer {
     private fit(skin: SkeletonSkin): void {
         if (this.disposed) return;
         const display = this.handle.node as Container;
-        const bounds = display.getLocalBounds();
-        if (!(bounds.width > 1) || !(bounds.height > 1)) return;
-
-        const scale = (this.playerHeight * (skin.heightRatio ?? 1)) / bounds.height;
-        this.node.scale.set(scale);
-        this.node.position.set(
-            this.playerWidth / 2 - (bounds.x + bounds.width / 2) * scale + (skin.offsetX ?? 0),
-            this.playerHeight - (bounds.y + bounds.height) * scale + (skin.offsetY ?? 0),
-        );
+        const fit = computeFit(display.getLocalBounds(), this.playerWidth, this.playerHeight, {
+            heightRatio: skin.heightRatio,
+            flipX: skin.flipX,
+            offsetX: skin.offsetX,
+            offsetY: skin.offsetY,
+        });
+        if (!fit) return;
+        this.node.scale.set(fit.scaleX, fit.scaleY);
+        this.node.position.set(fit.x, fit.y);
     }
 
     update(_dtMs: number, pose: Pose, _ctx: ArtContext): void {

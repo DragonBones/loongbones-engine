@@ -18,7 +18,8 @@ export function choosePose(input: PoseInput): Pose {
     if (input.dying) return 'hurt';
     if (input.cleared) return 'idle';
     if (input.onGround) return Math.abs(input.vx) > 40 ? 'run' : 'idle';
-    return input.vy < -20 ? 'jump' : 'fall';
+    // 只要还在上升就是 jump；vy>=0（含走出边缘刚离地的那种）算 fall
+    return input.vy < 0 ? 'jump' : 'fall';
 }
 
 export interface ArtContext {

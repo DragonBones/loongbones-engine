@@ -46,6 +46,8 @@ export const platformerSchema = z.object({
                 heightRatio: z.number().positive().optional(),
                 offsetX: z.number().optional(),
                 offsetY: z.number().optional(),
+                /** 骨架本身朝左时置 true，内部先镜像，使 facing=1 即为朝右 */
+                flipX: z.boolean().optional(),
                 idle: z.string().min(1).optional(),
                 run: z.string().min(1).optional(),
                 jump: z.string().min(1).optional(),
