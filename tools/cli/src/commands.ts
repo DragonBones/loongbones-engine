@@ -1,5 +1,5 @@
 import { copyFile, cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
@@ -8,7 +8,17 @@ import { createPlatformerConfig, parseLevel as parsePlatformerLevel } from '@loo
 /** 脚手架模板根目录：dist/../templates 与 src/../templates 都指向 tools/cli/templates */
 const TEMPLATE_ROOT = fileURLToPath(new URL('../templates', import.meta.url));
 
-const SHIPPED_VERSION = '^0.1.0';
+/**
+ * 脚手架写进 package.json 的依赖版本。
+ *
+ * 读自己 package.json 的 version，升版时不用再手改常量；预发布/跨大版本可以用
+ * LOONGBONES_DEP_VERSION 覆盖（例如 '^0.2.0-beta.1'）。
+ */
+const SHIPPED_VERSION =
+    process.env.LOONGBONES_DEP_VERSION ??
+    `^${(JSON.parse(
+        readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8'),
+    ) as { version: string }).version}`;
 
 /** 这些扩展名按二进制原样复制：走 utf8 读会被解码再编码，图片直接坏掉 */
 const BINARY_EXTENSIONS = new Set([

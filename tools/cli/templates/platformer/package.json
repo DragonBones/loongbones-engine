@@ -15,6 +15,7 @@
     "@loongbones-engine/input": "__DEP_VERSION__",
     "@loongbones-engine/plugin-sdk": "__DEP_VERSION__",
     "@loongbones-engine/renderer-pixi": "__DEP_VERSION__",
+    "@loongbones-engine/splash": "__DEP_VERSION__",
     "@loongbones-engine/storage": "__DEP_VERSION__",
     "@loongbones-engine/template-platformer": "__DEP_VERSION__",
     "pixi.js": "^8.22.0"

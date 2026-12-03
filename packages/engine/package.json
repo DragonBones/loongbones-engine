@@ -28,5 +28,11 @@
   "devDependencies": {
     "typescript": "^5.6.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  }
 }

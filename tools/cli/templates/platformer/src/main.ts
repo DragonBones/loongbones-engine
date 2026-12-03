@@ -2,6 +2,7 @@ import { KeyboardInput } from '@loongbones-engine/input';
 import { createAudioModule } from '@loongbones-engine/audio';
 import { createGame } from '@loongbones-engine/plugin-sdk';
 import { pixiRenderer, type PixiRendererHandle } from '@loongbones-engine/renderer-pixi';
+import { createSplash } from '@loongbones-engine/splash';
 import { createStorageModule } from '@loongbones-engine/storage';
 import {
     PLATFORMER_HUD,
@@ -17,6 +18,9 @@ const HEIGHT = 540;
 const hudEl = document.getElementById('hud')!;
 
 async function main(): Promise<void> {
+    // 第一行就起启动画面：后面所有 await 期间页面上都得有东西
+    const splash = createSplash({ logoSrc: '/brand/loongbones-mark.png' });
+
     window.addEventListener('error', (event) => {
         hudEl.textContent = `页面错误：${event.message}`;
         hudEl.style.color = '#ff7b72';
@@ -64,6 +68,7 @@ async function main(): Promise<void> {
         ],
         plugins: [createPlatformerPlugin({ width: WIDTH, height: HEIGHT })],
         engine: { stepMs: 1000 / 60 },
+        splash,
     });
 
     let hud: PlatformerHudState | null = null;

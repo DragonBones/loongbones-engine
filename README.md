@@ -38,6 +38,7 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 | `@loongbones-engine/ui-fairygui` | FairyGUI 运行时适配层 + `createFairyGuiModule`（含九宫格） |
 | `@loongbones-engine/anim-dragonbones` | 龙骨骨骼动画，动画时钟挂在逻辑步上 |
 | `@loongbones-engine/audio` | WebAudio 音效：缓冲缓存、主音量、即发即用 handle |
+| `@loongbones-engine/splash` | 启动画面：logo + 进度条 + 淡出，纯 DOM、零依赖，WebGL 起来之前就能显示 |
 | `@loongbones-engine/storage` | 命名空间化的 JSON 存档，localStorage 不可用时退回内存 |
 | `@loongbones-engine/plugin-sdk` | `planModules` / `assembleModules` / `createGame` / 泄漏快照 |
 | `@loongbones-engine/engine` | 元包：一把 re-export 跑打飞机所需的基础包，可选能力仍显式注册 |
@@ -61,11 +62,32 @@ node tools/cli/dist/bin.js preview examples/my-shooter --port 5179
 
 玩法只改工程里的 `game.config.json`：玩家参数、每波敌机数量/间隔/速度/血量、压力模式。
 
+启动画面是单独一层 DOM（不在 canvas 里）。生成的工程已经接好：`main()` 第一行 `createSplash()`，把实例传给 `createGame({ splash })`，装配期推进度、首帧渲染完自动淡出；失败时错误留在画面上而不是白屏。
+
+```ts
+const splash = createSplash({ logoSrc: '/brand/loongbones-mark.png', version: 'v0.1.0' });
+const game = await createGame({ /* ... */ splash });
+```
+
+换品牌只改 `logoSrc` / `title` / `accent`，`logoSrc: null` 就只显示字标；不想要启动画面就别传 `splash`。
+
+## 发布
+
+版本用 changesets 管：`corepack pnpm changeset` 记录改动 → `corepack pnpm run version` 落版本号 → `corepack pnpm run release` 构建后按依赖顺序发布到 npm（`workspace:*` 会被替换成实际版本号）。
+
+发布前必查：
+
+- 每个可发布包都有 `files: ["dist"]`（CLI 额外带 `templates`），别把 `src` / `test` 发上去；
+- `publishConfig.access = public`——scope 包默认是私有的，漏了就被 registry 拒；
+- `corepack pnpm -r publish --dry-run --no-git-checks` 能列全 18 个包；
+- CLI 写进脚手架的依赖版本取自它自己的 `package.json`，升版不用改代码；
+- 干净目录 `npm i @loongbones-engine/engine @loongbones-engine/cli` 后 `loongbones create` 能装能跑。
+
 ## 开发
 
 ```bash
 corepack pnpm -r run typecheck
-corepack pnpm -r run test
+corepack pnpm run test      # 串行跑：并行 vitest 会吃光内存
 corepack pnpm -r run build
 ```
 

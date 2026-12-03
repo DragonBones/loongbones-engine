@@ -10,10 +10,22 @@ import type {
     Module,
     PluginContext,
     RendererFactory,
+    RendererHandle,
     RendererOptions,
 } from '@loongbones-engine/contracts';
 import { CAPABILITY_HINTS, assembleModules } from './registry.js';
 import { createAssetStub, createInputStub } from './context.js';
+
+/**
+ * 启动画面。引擎只认这一组能力，不依赖具体实现：
+ * 用 @loongbones-engine/splash，或者你自己的 DOM 层，甚至一个固定 150ms 假进度都行。
+ */
+export interface SplashLike {
+    setProgress(ratio: number, label?: string): void;
+    done(): Promise<void>;
+    /** 可选：启动失败时把错误留在画面上，而不是让用户对着白屏 */
+    fail?(message: string): void;
+}
 
 export interface CreateGameOptions<M extends readonly Module[]> {
     renderer: RendererFactory;
@@ -24,6 +36,8 @@ export interface CreateGameOptions<M extends readonly Module[]> {
     input?: InputApi;
     assets?: AssetApi;
     engine?: EngineOptions;
+    /** 启动画面：装配期推进度，首帧渲染后自动淡出 */
+    splash?: SplashLike;
     /** 逻辑步异常回调；不传则引擎记日志后停止（避免每帧刷屏） */
     onError?: (error: unknown, phase: EnginePhase) => void;
 }
@@ -42,11 +56,26 @@ type AnyCtx = PluginContext<Partial<CapabilityMap>>;
 export async function createGame<M extends readonly Module[]>(
     options: CreateGameOptions<M>,
 ): Promise<Game<InferCaps<M>>> {
+    const splash = options.splash;
+    const failBoot = (error: unknown): void => {
+        const message = error instanceof Error ? error.message : String(error);
+        splash?.fail?.(`启动失败：${message}`);
+    };
+
+    splash?.setProgress(0.08, 'BOOT');
     const engine = new Engine({
         ...options.engine,
         onError: options.onError ?? options.engine?.onError,
     });
-    const handle = await options.renderer(options.rendererOptions);
+    let handle: RendererHandle;
+    try {
+        handle = await options.renderer(options.rendererOptions);
+    } catch (error) {
+        failBoot(error);
+        engine.destroy();
+        throw error;
+    }
+    splash?.setProgress(0.28, 'RENDERER');
     const pool = new ObjectPool();
 
     const plugins = options.plugins ?? [];
@@ -56,10 +85,12 @@ export async function createGame<M extends readonly Module[]>(
     try {
         assembled = await assembleModules(engine, options.modules ?? [], { render: handle.render });
     } catch (error) {
+        failBoot(error);
         handle.destroy();
         engine.destroy();
         throw error;
     }
+    splash?.setProgress(0.5, 'MODULES');
 
     const missing = new Map<string, CapabilityKey[]>();
     for (const plugin of plugins) {
@@ -109,8 +140,10 @@ export async function createGame<M extends readonly Module[]>(
         for (const plugin of plugins) {
             await plugin.setup(ctx as unknown as AnyCtx);
             startedPlugins.push(plugin);
+            splash?.setProgress(0.5 + 0.4 * (startedPlugins.length / Math.max(1, plugins.length)), 'PLUGINS');
         }
     } catch (error) {
+        failBoot(error);
         for (let i = startedPlugins.length - 1; i >= 0; i -= 1) {
             try {
                 startedPlugins[i]!.dispose?.(ctx as unknown as AnyCtx);
@@ -125,6 +158,7 @@ export async function createGame<M extends readonly Module[]>(
     }
 
     let unsubscribeFrame: (() => void) | null = null;
+    let unsubscribeFirstFrame: (() => void) | null = null;
     let running = false;
     let destroyed = false;
 
@@ -136,6 +170,17 @@ export async function createGame<M extends readonly Module[]>(
             running = true;
             for (const plugin of startedPlugins) plugin.start?.(ctx as unknown as AnyCtx);
             unsubscribeFrame = handle.onFrame((dtMs) => engine.advance(dtMs));
+            // 首帧真正画出来之后再撤启动画面，否则会先看到一帧黑底
+            if (splash) {
+                let fired = false;
+                unsubscribeFirstFrame = handle.onFrame(() => {
+                    if (fired) return;
+                    fired = true;
+                    unsubscribeFirstFrame?.();
+                    unsubscribeFirstFrame = null;
+                    void splash.done().catch(() => undefined);
+                });
+            }
             engine.start();
             handle.start();
         },
@@ -146,6 +191,8 @@ export async function createGame<M extends readonly Module[]>(
             engine.stop();
             unsubscribeFrame?.();
             unsubscribeFrame = null;
+            unsubscribeFirstFrame?.();
+            unsubscribeFirstFrame = null;
             for (let i = startedPlugins.length - 1; i >= 0; i -= 1) {
                 startedPlugins[i]!.stop?.(ctx as unknown as AnyCtx);
             }

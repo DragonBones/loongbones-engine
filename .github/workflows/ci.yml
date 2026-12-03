@@ -27,7 +27,8 @@ jobs:
         run: pnpm -r run typecheck
 
       - name: Test
-        run: pnpm -r run test
+        # 串行跑：vitest 每个包都要起一个 node 进程，并行（-r 默认并发）在 8G 的 runner 上会 OOM
+        run: pnpm run test
 
       - name: Build
         run: pnpm -r run build
