@@ -19,6 +19,7 @@ export interface FairyGuiModuleOptions {
  */
 export function createFairyGuiModule(options: FairyGuiModuleOptions): Module<'ui'> {
     const layers = new Map<string, GComponent>();
+    let groot: GRoot | null = null;
 
     return {
         id: 'ui-fairygui',
@@ -28,8 +29,12 @@ export function createFairyGuiModule(options: FairyGuiModuleOptions): Module<'ui
             const render = host.get('render');
             if (!render) throw new Error('ui-fairygui 需要 render 能力，请先装配渲染器模块');
 
-            const groot = GRoot.inst;
-            groot.attach({
+            // 静态 inst 只留给第一个 Game；第二个 Game 另起一个独立 root，
+            // 否则两个 canvas 的 UI 会挤到同一个 root 上
+            const existing = GRoot.inst;
+            const root = existing.attached ? new GRoot() : existing;
+            groot = root;
+            root.attach({
                 stage: render.stage as Container,
                 screen: { width: options.width, height: options.height },
             });
@@ -39,14 +44,14 @@ export function createFairyGuiModule(options: FairyGuiModuleOptions): Module<'ui
                 if (!layer) {
                     layer = new GComponent();
                     layer.setSize(options.width, options.height);
-                    groot.addChild(layer);
+                    root.addChild(layer);
                     layers.set(name, layer);
                 }
                 return { name, native: layer };
             };
 
             const api: UiApi = {
-                root: groot,
+                root,
                 createObject<T = unknown>(url: string): T {
                     return (UIPackage.createObjectFromURL(url) ?? null) as T;
                 },
@@ -58,10 +63,10 @@ export function createFairyGuiModule(options: FairyGuiModuleOptions): Module<'ui
             host.provide('ui', api);
         },
         dispose() {
-            for (const [name, layer] of layers) {
-                layer.dispose();
-                layers.delete(name);
-            }
+            // root 销毁时会连带 dispose 所有子对象（含各 layer），这里只清表
+            layers.clear();
+            groot?.release();
+            groot = null;
         },
     };
 }

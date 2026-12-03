@@ -336,6 +336,25 @@ importers:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
 
+  examples/ui-dual:
+    dependencies:
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      '@loongbones-engine/ui-fairygui':
+        specifier: workspace:*
+        version: link:../../packages/ui-fairygui
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
   examples/ui-preview:
     dependencies:
       '@loongbones-engine/ui-fairygui':
@@ -574,6 +593,9 @@ importers:
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
 
   templates/platformer:
     dependencies:

@@ -57,6 +57,8 @@ export class GRoot extends GComponent {
 
     private _nativeStage: Container | null = null;
     private _hitTest: ((x: number, y: number) => Container | null) | null = null;
+    /** 本实例绑定的画布，release 时只在静态兜底仍指向它的时候才清空 */
+    private _view: HTMLCanvasElement | null = null;
     private _modalLayer: GGraph;
     private _popupStack: Array<GObject> = [];
     private _justClosedPopups: Array<GObject> = [];
@@ -87,8 +89,10 @@ export class GRoot extends GComponent {
      */
     public attach(host: GRootStageHost): void {
         this._hitTest = host.hitTest ?? null;
-        if (host.view)
+        if (host.view) {
             GRoot.view = host.view;
+            this._view = host.view;
+        }
 
         if (host.screen)
             this.setSize(host.screen.width, host.screen.height);
@@ -102,6 +106,27 @@ export class GRoot extends GComponent {
 
     public get nativeStage(): Container {
         return this._nativeStage ?? this.displayObject;
+    }
+
+    /** 是否已经 attach 到舞台；模块用它判断静态 `inst` 是空的还是已被别的 Game 占了 */
+    public get attached(): boolean {
+        return this._nativeStage !== null;
+    }
+
+    /**
+     * 由模块 dispose 调用：先摘掉静态兜底，再从舞台移除并销毁子树。
+     *
+     * 同页跑两个 Game 时每个 Game 各自 `new GRoot()`，第二个不会抢静态 `inst`，
+     * 所以第一个 Game 卸载后必须把 `_inst` 清空，否则后面拿到的是已销毁的实例。
+     */
+    public release(): void {
+        if (GRoot._inst === this)
+            GRoot._inst = null;
+        if (this._view !== null && GRoot.view === this._view)
+            GRoot.view = null;
+        this._view = null;
+        this.removeFromParent();
+        this.dispose();
     }
 
     public syncScreenSize(width: number, height: number): void {
