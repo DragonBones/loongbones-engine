@@ -34,6 +34,7 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 | `@loongbones-engine/config` | zod 校验、默认值深合并、版本迁移 |
 | `@loongbones-engine/assets` | 基于 `@pixi/assets` 的资源清单与引用计数 |
 | `@loongbones-engine/physics-aabb` | 均匀网格 broadphase + 圆/盒查询，零外部物理依赖 |
+| `@loongbones-engine/physics-box2d` | 同一 `physics` 契约的 Box2D 实现（kinematic+sensor broadphase、raycast），需要刚体时再换 |
 | `@loongbones-engine/ui-fairygui` | FairyGUI 运行时适配层 + `createFairyGuiModule`（含九宫格） |
 | `@loongbones-engine/anim-dragonbones` | 龙骨骨骼动画，动画时钟挂在逻辑步上 |
 | `@loongbones-engine/audio` | WebAudio 音效：缓冲缓存、主音量、即发即用 handle |
