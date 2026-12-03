@@ -1,0 +1,33 @@
+{
+  "name": "@loongbones-engine/anim-dragonbones",
+  "version": "0.1.0",
+  "description": "DragonBones skeletal animation module for the engine (pixi v8 runtime)",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@loongbones-engine/contracts": "workspace:*",
+    "dragonbones-pixijs": "^1.0.5"
+  },
+  "peerDependencies": {
+    "pixi.js": "^8.22.0"
+  },
+  "devDependencies": {
+    "pixi.js": "^8.22.0",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "license": "MIT"
+}

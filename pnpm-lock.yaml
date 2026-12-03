@@ -136,6 +136,28 @@ importers:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
 
+  examples/m7-anim:
+    dependencies:
+      '@loongbones-engine/anim-dragonbones':
+        specifier: workspace:*
+        version: link:../../packages/anim-dragonbones
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
   examples/text-preview:
     dependencies:
       '@loongbones-engine/ui-fairygui':
@@ -161,6 +183,25 @@ importers:
       vite:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
+
+  packages/anim-dragonbones:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      dragonbones-pixijs:
+        specifier: ^1.0.5
+        version: 1.0.5
+    devDependencies:
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
 
   packages/assets:
     dependencies:
@@ -712,6 +753,9 @@ packages:
     resolution: {integrity: sha512-h5k/5U50IJJFpzfL6nO9jaaumfjO/f2NjK/oYB2Djzm4p9L+3T9qWpZqZ2hAbLPuuYq9wrU08WQyBTL5GbPk5Q==}
     engines: {node: '>=6'}
 
+  dragonbones-pixijs@1.0.5:
+    resolution: {integrity: sha512-HlaZPceIqtwCDln0YSOJw90cEMSeDxJfvbJtKGetuPNCdkvMfbCETlOO54Vh802C/OAXIfKySpaOCmN8Gi6v0A==}
+
   earcut@3.2.4:
     resolution: {integrity: sha512-FHc6yNpnTORB0tM5kmZ03iD2mDuNakDE2lvf4Hw1XkfxtEHIGVi01B/GqUSwx+NcC1WGjidAfpTXzeALtPtfpg==}
 
@@ -1175,6 +1219,10 @@ snapshots:
       ms: 2.1.3
 
   deep-eql@5.0.2: {}
+
+  dragonbones-pixijs@1.0.5:
+    dependencies:
+      pixi.js: 8.22.0
 
   earcut@3.2.4: {}
 

@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "paths": {
+      // 上游包的 exports 没带 types 条件，bundler 解析下读不到 dist-types，这里显式指过去
+      "dragonbones-pixijs": ["./node_modules/dragonbones-pixijs/dist-types/lib.d.ts"]
+    }
+  },
+  "include": ["src"]
+}

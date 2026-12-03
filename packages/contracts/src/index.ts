@@ -133,14 +133,28 @@ export interface UiApi {
     toUiSpace(screenX: number, screenY: number): { x: number; y: number };
 }
 
+export interface AnimCreateOptions {
+    /** 骨架名。省略时用数据里的第一个骨架，或 URL 同名骨架 */
+    armature?: string;
+    /** 图集 json 地址。省略时按 DragonBones 导出规范推导 */
+    atlas?: string;
+    /** 图集贴图地址。省略时按 DragonBones 导出规范推导 */
+    texture?: string;
+}
+
 export interface AnimHandle {
+    /** 显示根节点，挂到场景用。具体类型由实现决定（pixi 实现是 Container） */
+    readonly node: unknown;
+    /** 资源解析完成；失败时 reject */
+    readonly ready: Promise<void>;
     play(name: string, loop?: boolean): void;
     stop(): void;
     readonly finished: boolean;
+    dispose(): void;
 }
 
 export interface AnimApi {
-    create(url: string): AnimHandle;
+    create(url: string, options?: AnimCreateOptions): AnimHandle;
     update(dtMs: number): void;
 }
 
