@@ -482,6 +482,28 @@ importers:
         specifier: ^5.6.0
         version: 5.9.3
 
+  templates/platformer:
+    dependencies:
+      '@loongbones-engine/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
+
   templates/shoot-em-up:
     dependencies:
       '@loongbones-engine/config':
