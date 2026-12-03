@@ -14,6 +14,7 @@ export class GImage extends GObject {
     /** 在 createDisplayObject() 里赋值，故用 declare 避免字段初始化器覆盖。 */
     private declare _content: Image;
     private _flip: FlipType = FlipType.None;
+    private _scale9: boolean = false;
 
     public constructor() {
         super();
@@ -98,7 +99,16 @@ export class GImage extends GObject {
         this.initWidth = this.sourceWidth;
         this.initHeight = this.sourceHeight;
 
+        this._scale9 = false;
+        this._content.clearScale9();
         this._content.texture = value ?? Texture.EMPTY;
+    }
+
+    protected override handleSizeChanged(): void {
+        super.handleSizeChanged();
+        // 九宫格按目标尺寸排版（角不拉伸）；普通图保持旧行为，仅整图缩放由调用方处理
+        if (this._scale9)
+            this._content.setContentSize(this._width, this._height);
     }
 
     protected override createDisplayObject(): void {
@@ -168,9 +178,22 @@ export class GImage extends GObject {
         if (texture && contentItem.smoothing === false)
             texture.source.scaleMode = 'nearest';
 
-        // TODO: 九宫格（scale9Grid）与平铺（scaleByTile）需要 NineSliceSprite/TilingSprite，
-        //       暂按普通拉伸处理，留待九宫格批次；图集内旋转的图同样待处理。
-        this._content.texture = texture ?? Texture.EMPTY;
+        // 九宫格：按导出文件里的 scale9Grid 切边，四角不参与拉伸
+        // 边距用 PackageItem 的原始尺寸换算（被 trim 过的图未做偏移修正，边框类底图通常不 trim）
+        const grid = contentItem.scale9Grid;
+        if (texture && grid) {
+            this._scale9 = this._content.useScale9(texture, {
+                left: grid.x,
+                top: grid.y,
+                right: contentItem.width - (grid.x + grid.width),
+                bottom: contentItem.height - (grid.y + grid.height),
+            });
+            if (!this._scale9)
+                this._content.texture = texture;
+        }
+        else {
+            this._content.texture = texture ?? Texture.EMPTY;
+        }
 
         this.setSize(this.sourceWidth, this.sourceHeight);
     }

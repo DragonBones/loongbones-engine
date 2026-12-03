@@ -15,7 +15,8 @@ import type { PackageItem } from './PackageItem.js';
  *
  * - 内容载体沿用 `display/MovieClip`（它继承 Image，天然支持 fill 裁剪），与 egret 版结构一致。
  * - `ui://` 走 UIPackage 同步取资源；外部 URL 走 pixi `Assets.load`（异步），用 token 防竞态。
- * - 九宫格（scale9Grid）与平铺（scaleByTile）暂未接 NineSlice/Tiling，仍按整图缩放。
+ * - 九宫格（scale9Grid）已接 NineSliceSprite：图集图按 scale9Grid 切边，拉伸时不糊角；
+ *   平铺（scaleByTile）仍未接，仍按整图缩放。
  * - 失败占位（UIConfig.loaderErrorSign + GObjectPool）暂未移植，失败只 `console.warn` 并留空。
  */
 export class GLoader extends GObject {
@@ -261,6 +262,16 @@ export class GLoader extends GObject {
             this._content.texture = tex;
             if (pi.smoothing === false)
                 tex.source.scaleMode = 'nearest';
+            // 九宫格底图：拉伸时四角保持原样，只铺中间与四条边
+            const grid = pi.scale9Grid;
+            if (grid) {
+                this._content.useScale9(tex, {
+                    left: grid.x,
+                    top: grid.y,
+                    right: pi.width - (grid.x + grid.width),
+                    bottom: pi.height - (grid.y + grid.height),
+                });
+            }
             this.updateLayout();
         }
         else if (pi.type === PackageItemType.MovieClip) {
@@ -351,8 +362,7 @@ export class GLoader extends GObject {
                 else {
                     this._content.x = 0;
                     this._content.y = 0;
-                    this._content.width = cw;
-                    this._content.height = ch;
+                    this._content.setContentSize(cw, ch);
                 }
                 return;
             }
@@ -393,10 +403,8 @@ export class GLoader extends GObject {
 
         if (this._content2)
             this._content2.setScale(sx, sy);
-        else {
-            this._content.width = cw;
-            this._content.height = ch;
-        }
+        else
+            this._content.setContentSize(cw, ch);
 
         let nx: number, ny: number;
         if (this._align === AlignType.Center)
@@ -425,6 +433,7 @@ export class GLoader extends GObject {
         this.clearErrorState();
 
         this._content.frames = [];
+        this._content.clearScale9();
         this._content.texture = Texture.EMPTY;
 
         if (this._content2) {

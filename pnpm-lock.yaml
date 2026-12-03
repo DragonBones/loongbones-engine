@@ -158,6 +158,19 @@ importers:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
 
+  examples/scale9-check:
+    dependencies:
+      '@loongbones-engine/ui-fairygui':
+        specifier: workspace:*
+        version: link:../../packages/ui-fairygui
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
   examples/text-preview:
     dependencies:
       '@loongbones-engine/ui-fairygui':

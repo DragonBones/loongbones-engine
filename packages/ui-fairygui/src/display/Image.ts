@@ -1,7 +1,15 @@
-import { Graphics, Sprite } from 'pixi.js';
+import { Graphics, NineSliceSprite, Sprite, Texture } from 'pixi.js';
 import { FillMethod } from '../FieldTypes.js';
 import { GTimers } from '../utils/GTimers.js';
 import { fillImage } from './FillUtils.js';
+
+/** 九宫格边距（纹理像素）。四角不拉伸，中间与四条边按目标尺寸铺开 */
+export interface Scale9Insets {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+}
 
 export class Image extends Sprite {
     private _fillMethod: number = 0;
@@ -11,8 +19,87 @@ export class Image extends Sprite {
     private _mask?: Graphics;
     private _maskDirtyFlag?: boolean;
 
+    private _nine: NineSliceSprite | null = null;
+    private _nineTexture: Texture | null = null;
+    private _nineInsets: Scale9Insets | null = null;
+
     public constructor() {
         super();
+    }
+
+    /**
+     * 启用九宫格渲染。
+     *
+     * pixi 的 Sprite 只会整图缩放（角跟着拉伸，所以按钮/面板边框会糊），
+     * 九宫格改由 NineSliceSprite 绘制：自身 texture 清空，改成子对象。
+     * 边距加起来超过纹理尺寸时（数据坏了）返回 false，调用方退回整图拉伸。
+     */
+    public useScale9(texture: Texture, insets: Scale9Insets): boolean {
+        const left = Math.max(0, Math.round(insets.left));
+        const top = Math.max(0, Math.round(insets.top));
+        const right = Math.max(0, Math.round(insets.right));
+        const bottom = Math.max(0, Math.round(insets.bottom));
+        if (left + right >= texture.width || top + bottom >= texture.height)
+            return false;
+
+        if (!this._nine) {
+            this._nine = new NineSliceSprite({
+                texture,
+                leftWidth: left,
+                topHeight: top,
+                rightWidth: right,
+                bottomHeight: bottom,
+            });
+            this._nine.eventMode = 'none';
+            this._nine.label = 'img-scale9';
+            this.addChild(this._nine);
+        }
+        else {
+            this._nine.texture = texture;
+            this._nine.leftWidth = left;
+            this._nine.topHeight = top;
+            this._nine.rightWidth = right;
+            this._nine.bottomHeight = bottom;
+        }
+
+        this._nineTexture = texture;
+        this._nineInsets = { left, top, right, bottom };
+        // 自身不再整图画一遍，否则九宫格与拉伸图会叠在一起
+        this.texture = Texture.EMPTY;
+        return true;
+    }
+
+    /** 关闭九宫格，恢复成普通整图 */
+    public clearScale9(): void {
+        if (!this._nine)
+            return;
+        this.removeChild(this._nine);
+        this._nine.destroy({ texture: false, textureSource: false });
+        this._nine = null;
+        const texture = this._nineTexture;
+        this._nineTexture = null;
+        this._nineInsets = null;
+        if (texture)
+            this.texture = texture;
+    }
+
+    public get scale9Active(): boolean {
+        return this._nine !== null;
+    }
+
+    public get scale9Insets(): Scale9Insets | null {
+        return this._nineInsets;
+    }
+
+    /** 目标尺寸：九宫格走 NineSliceSprite 的 width/height，普通图仍按 Sprite 缩放 */
+    public setContentSize(w: number, h: number): void {
+        if (this._nine) {
+            this._nine.width = w;
+            this._nine.height = h;
+            return;
+        }
+        this.width = w;
+        this.height = h;
     }
 
     public get color(): number {
