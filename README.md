@@ -34,7 +34,10 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 | `@loongbones-engine/config` | zod 校验、默认值深合并、版本迁移 |
 | `@loongbones-engine/assets` | 基于 `@pixi/assets` 的资源清单与引用计数 |
 | `@loongbones-engine/physics-aabb` | 均匀网格 broadphase + 圆/盒查询，零外部物理依赖 |
-| `@loongbones-engine/ui-fairygui` | FairyGUI 运行时适配层 + `createFairyGuiModule` |
+| `@loongbones-engine/ui-fairygui` | FairyGUI 运行时适配层 + `createFairyGuiModule`（含九宫格） |
+| `@loongbones-engine/anim-dragonbones` | 龙骨骨骼动画，动画时钟挂在逻辑步上 |
+| `@loongbones-engine/audio` | WebAudio 音效：缓冲缓存、主音量、即发即用 handle |
+| `@loongbones-engine/storage` | 命名空间化的 JSON 存档，localStorage 不可用时退回内存 |
 | `@loongbones-engine/plugin-sdk` | `planModules` / `assembleModules` / `createGame` / 泄漏快照 |
 | `@loongbones-engine/template-shoot-em-up` | 竖版打飞机玩法模板（波次、对象池、碰撞、压力模式） |
 | `@loongbones-engine/cli` | `loongbones create/validate/preview/build` |

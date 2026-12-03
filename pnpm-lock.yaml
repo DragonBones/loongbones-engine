@@ -232,6 +232,19 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.20.7)
 
+  packages/audio:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
+
   packages/config:
     dependencies:
       '@loongbones-engine/contracts':
@@ -321,6 +334,19 @@ importers:
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
+
+  packages/storage:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
 
   packages/ui-fairygui:
     dependencies:
