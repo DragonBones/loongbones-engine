@@ -23,6 +23,10 @@ export const shooterSchema = z.object({
         baseSpeed: z.number().positive(),
         /** 击毁得分 */
         score: z.number().int().nonnegative(),
+        /** 击毁时迸出的碎屑数量（0 = 关闭） */
+        sparks: z.number().int().nonnegative(),
+        /** 碎屑存活时长（毫秒） */
+        sparkLifeMs: z.number().positive(),
     }),
     waves: z.array(waveSchema).min(1),
     /** 压力模式：维持固定数量的子弹/敌机，用来验收帧率 */
@@ -68,6 +72,8 @@ export const shooterDefaults: Partial<ShooterConfig> = {
         radius: 15,
         baseSpeed: 150,
         score: 10,
+        sparks: 8,
+        sparkLifeMs: 420,
     },
     waves: [
         { count: 5, spawnEveryMs: 700, speed: 130, hp: 2 },

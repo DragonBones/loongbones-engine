@@ -34,6 +34,8 @@ export interface ShooterHudState {
     enemies: number;
     wave: number;
     over: boolean;
+    /** 逻辑已冻结，宿主应显示暂停提示 */
+    paused: boolean;
     frame: number;
 }
 
@@ -133,11 +135,33 @@ export function createShooterPlugin(
             let score = 0;
             let lives = cfg.player.lives;
             let over = false;
+            let paused = false;
             let waveIndex = 0;
             let waveSpawned = 0;
             let spawnAcc = 0;
             let fireAcc = 0;
             let frame = 0;
+
+            /** 爆炸碎屑：不进 world，直接在视图层管，省掉几百个实体 */
+            interface Spark {
+                node: Graphics;
+                vx: number;
+                vy: number;
+                life: number;
+                maxLife: number;
+            }
+            const sparks: Spark[] = [];
+
+            let playerId: EntityId = 0 as EntityId;
+            /** 玩家受击闪白强度，0~1，按时间衰减 */
+            let flashAlpha = 0;
+
+            const flashNode = new Graphics()
+                .circle(0, 0, cfg.player.radius + 9)
+                .fill({ color: 0xffffff, alpha: 0.85 });
+            flashNode.visible = false;
+            flashNode.alpha = 0;
+            root.addChild(flashNode);
 
             // ---------------------------------------------------------- 视图池
 
@@ -210,13 +234,41 @@ export function createShooterPlugin(
                 views.set(id, { g: acquireView('enemy'), kind: 'enemy' });
             };
 
-            const playerId = world.create([SHOOTER_TAGS.player]);
-            world.set(playerId, BODY, {
-                x: width / 2,
-                y: height * 0.82,
-                r: cfg.player.radius,
-            } satisfies PhysicsBody);
-            views.set(playerId, { g: acquireView('player'), kind: 'player' });
+            const spawnSparks = (x: number, y: number): void => {
+                for (let i = 0; i < cfg.enemy.sparks; i += 1) {
+                    const node = pool.acquire<Graphics>(
+                        'fx:spark',
+                        () => new Graphics().circle(0, 0, 3).fill(0xffd166),
+                        (item) => {
+                            item.visible = true;
+                            item.alpha = 1;
+                            item.position.set(0, 0);
+                        },
+                    );
+                    node.position.set(x, y);
+                    root.addChild(node);
+                    sparks.push({
+                        node,
+                        vx: rng.int(-110, 110),
+                        vy: rng.int(-110, 110),
+                        life: cfg.enemy.sparkLifeMs,
+                        maxLife: cfg.enemy.sparkLifeMs,
+                    });
+                }
+            };
+
+            const spawnPlayer = (): void => {
+                playerId = world.create([SHOOTER_TAGS.player]);
+                world.set(playerId, BODY, {
+                    x: width / 2,
+                    y: height * 0.82,
+                    r: cfg.player.radius,
+                } satisfies PhysicsBody);
+                views.set(playerId, { g: acquireView('player'), kind: 'player' });
+                flashAlpha = 0;
+            };
+
+            spawnPlayer();
 
             // ------------------------------------------------------------ 系统
 
@@ -276,6 +328,8 @@ export function createShooterPlugin(
                                 state.hp -= 1;
                                 if (state.hp <= 0) {
                                     score += cfg.enemy.score;
+                                    // 压力模式不爆碎屑：几百个粒子会把压力场景变成特效压测
+                                    if (!cfg.stress.enabled) spawnSparks(enemy.x, enemy.y);
                                     despawn(enemyId);
                                 }
                             }
@@ -300,6 +354,8 @@ export function createShooterPlugin(
                         if (!enemy || !overlaps(player, enemy)) continue;
 
                         despawn(enemyId);
+                        spawnSparks(player.x, player.y);
+                        flashAlpha = 1;
                         lives -= 1;
                         events.emit('shooter:hit', { lives });
                         if (lives <= 0) {
@@ -338,8 +394,64 @@ export function createShooterPlugin(
                     enemies: world.query(SHOOTER_TAGS.enemy).length,
                     wave: waveIndex + 1,
                     over,
+                    paused,
                     frame,
                 });
+            };
+
+            const clearSparks = (): void => {
+                for (const spark of sparks) {
+                    root.removeChild(spark.node);
+                    pool.release('fx:spark', spark.node);
+                }
+                sparks.length = 0;
+            };
+
+            /** 结算或暂停时按 R 重开：清掉全部实体、视图、碎屑，重建玩家 */
+            const restart = (): void => {
+                for (const id of [...views.keys()]) {
+                    releaseView(id);
+                    world.destroy(id);
+                }
+                clearSparks();
+                score = 0;
+                lives = cfg.player.lives;
+                over = false;
+                paused = false;
+                waveIndex = 0;
+                waveSpawned = 0;
+                spawnAcc = 0;
+                fireAcc = 0;
+                spawnPlayer();
+                emitHud();
+            };
+
+            const updateEffects = (dtMs: number, step: number): void => {
+                for (let i = sparks.length - 1; i >= 0; i -= 1) {
+                    const spark = sparks[i]!;
+                    spark.life -= dtMs;
+                    if (spark.life <= 0) {
+                        root.removeChild(spark.node);
+                        pool.release('fx:spark', spark.node);
+                        sparks.splice(i, 1);
+                        continue;
+                    }
+                    spark.node.x += spark.vx * step;
+                    spark.node.y += spark.vy * step;
+                    spark.node.alpha = Math.max(0, spark.life / spark.maxLife);
+                }
+
+                flashAlpha = Math.max(0, flashAlpha - dtMs / 220);
+                if (flashAlpha > 0) {
+                    const player = world.get<PhysicsBody>(playerId, BODY);
+                    if (player) {
+                        flashNode.visible = true;
+                        flashNode.position.set(player.x, player.y);
+                        flashNode.alpha = flashAlpha;
+                    }
+                } else if (flashNode.visible) {
+                    flashNode.visible = false;
+                }
             };
 
             const smoothTo = (from: number, to: number, maxStep: number): number => {
@@ -352,8 +464,24 @@ export function createShooterPlugin(
                 frame += 1;
                 const step = dtMs / 1000;
 
-                if (background && backgroundSpeed > 0) {
+                // 暂停/继续与重开都走 action，宿主只要在 keymap 里绑定即可
+                if (!over && input.justPressed('pause')) {
+                    paused = !paused;
+                    emitHud();
+                }
+                if ((over || paused) && input.justPressed('restart')) {
+                    restart();
+                }
+
+                if (background && backgroundSpeed > 0 && !paused) {
                     background.tilePosition.y += backgroundSpeed * step;
+                }
+
+                updateEffects(dtMs, step);
+
+                if (paused) {
+                    if (frame % 12 === 0) emitHud();
+                    return;
                 }
 
                 const player = world.get<PhysicsBody>(playerId, BODY);
@@ -427,6 +555,8 @@ export function createShooterPlugin(
                     releaseView(id);
                     world.destroy(id);
                 }
+                clearSparks();
+                flashNode.visible = false;
                 root.destroy({ children: true });
             };
         },

@@ -48,11 +48,23 @@ function createHudPlugin(): GamePlugin<{ ui: UiApi }> {
             overtime.text = 'GAME OVER';
             overtime.visible = false;
 
+            const paused = makeText(24, 0xffd166, 156, 320);
+            paused.text = '已暂停';
+            paused.visible = false;
+
+            const resume = makeText(15, 0x9fb0c6, 176, 356);
+            resume.text = 'P 继续 · R 重开';
+            resume.visible = false;
+
             unsubscribe = ctx.events.on<ShooterHudState>(SHOOTER_HUD, (state) => {
                 score.text = `分数 ${state.score}`;
                 lives.text = '♥'.repeat(state.lives) || '—';
                 wave.text = `波次 ${state.wave} · 弹 ${state.bullets} · 敌 ${state.enemies}`;
                 overtime.visible = state.over;
+                // 结算时 GAME OVER 已经占了同一行，只补重开提示
+                paused.visible = state.paused;
+                resume.visible = state.paused || state.over;
+                resume.text = state.paused ? 'P 继续 · R 重开' : 'R 重开';
             });
         },
         dispose() {
@@ -73,6 +85,8 @@ async function main(): Promise<void> {
             down: ['KeyS', 'ArrowDown'],
             left: ['KeyA', 'ArrowLeft'],
             right: ['KeyD', 'ArrowRight'],
+            pause: ['KeyP', 'Escape'],
+            restart: ['KeyR'],
         },
         axes: {
             move: {
