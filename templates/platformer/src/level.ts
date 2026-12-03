@@ -31,6 +31,8 @@ export const levelSchema = z.object({
     solids: z.array(solidSchema),
     moving: z.array(movingSolidSchema).optional(),
     hazards: z.array(rectSchema).optional(),
+    /** 金币（收集物），坐标是中心点 */
+    coins: z.array(z.object({ x: z.number(), y: z.number() })).optional(),
     /** 关卡边界，用于相机 clamp；不给就按 solids 的包围盒算 */
     bounds: rectSchema.optional(),
     /** 掉到这个 y 以下算摔死 */

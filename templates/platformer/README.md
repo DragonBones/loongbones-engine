@@ -1,0 +1,78 @@
+# @loongbones-engine/template-platformer
+
+横版平台（side-scrolling platformer）品类模板。角色运动**自己算**，不交给物理求解器——这不是"没有物理"，而是把物理退到查询层，业内叫 kinematic character controller / geometric mover。
+
+## 为什么不用刚体驱动角色
+
+刚体（Box2D dynamic body）做主角会遇到：跳跃高度依赖迭代与接触点、贴墙滑落不稳定、高速下落撞薄平台要 CCD、调一个参数连带改变十几个行为。平台跳跃要的是"可预期"：同样的输入必须得到同样的落点。所以：
+
+- 重力、加速、摩擦、跳跃曲线全部由 `controller.ts` 按固定步长积分
+- 位移按 `maxSubStep`（默认 1px）拆成子步，**先 X 后 Y** 分别扫掠——斜着撞角时不会两个轴同时被挡
+- 地形只做"这里有没有实心块"的查询，跟 aabb / box2d / 纯格子索引都无关
+
+Celeste / TowerFall 是把这层做到极致的代表（整数像素 + remainder，逐像素挪），本模板用浮点坐标但保留同样的分离轴与子步结构，兼顾与引擎现有浮点实体的兼容。
+
+## 地形三样
+
+| 类型 | 数据 | 行为 |
+|---|---|---|
+| 矩形平台 | `solids[]` | 实心，四面都挡 |
+| 单向平台 | `solids[]` + `"oneWay": true` | 只在下落、且移动前脚底在平台顶之上时才接住；上升可直接穿过 |
+| 移动平台 | `moving[]` | 按正弦往返；站在上面的角色会被一起带走（`body.standingOn` 记录） |
+
+## 手感参数（`config.player`）
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `runSpeed` | 260 | 水平最大速度（px/s） |
+| `groundAccel` / `airAccel` | 1400 / 700 | 地面/空中加速度，空中更小便于微调 |
+| `groundFriction` | 1100 | 松开方向键后的减速度 |
+| `gravity` | 1000 | px/s² |
+| `jumpSpeed` | 420 | 起跳初速，跳高约 `jumpSpeed² / 2g` ≈ 88px |
+| `jumpHoldGravityScale` | 0.55 | 按住跳且上升时的重力倍率，<1 跳更高（可变跳跃） |
+| `coyoteMs` | 100 | 离开平台后仍可起跳的窗口 |
+| `jumpBufferMs` | 120 | 落地前提前按跳，落地当帧起跳 |
+| `cornerCorrection` | 4 | 头顶擦到砖角时允许的水平微调像素 |
+| `maxSubStep` | 1 | 单次扫掠子步上限，越小越不会穿 |
+
+## 关卡 JSON
+
+```json
+{
+  "bounds": { "x": 0, "y": 0, "w": 2400, "h": 900 },
+  "killY": 1000,
+  "spawn": { "x": 120, "y": 682 },
+  "goal": { "x": 2100, "y": 520, "w": 80, "h": 180 },
+  "solids": [{ "x": 0, "y": 700, "w": 2400, "h": 200 }],
+  "moving": [{ "x": 1120, "y": 640, "w": 120, "h": 18, "dx": 0, "dy": -280, "periodMs": 4200 }],
+  "hazards": [{ "x": 1400, "y": 680, "w": 140, "h": 20 }],
+  "coins": [{ "x": 960, "y": 682 }]
+}
+```
+
+- `spawn` 是**玩家中心**；`coins` 坐标也是中心
+- `bounds` 用于相机 clamp；不给就取所有矩形的包围盒
+- `killY` 以下算摔死；不给就取 `bounds` 底部 + 120
+
+## 接入
+
+```ts
+import { createPlatformerConfig, createPlatformerPlugin, PLATFORMER_HUD } from '@loongbones-engine/template-platformer';
+
+const game = await createGame({
+  config: createPlatformerConfig(gameConfig), // game.config.json 里写 player/camera/level.url
+  input, // actions: left/right/jump/pause/restart，axes: move.x
+  modules: [createStorageModule({ namespace: 'platformer' })],
+  plugins: [createPlatformerPlugin({ width: 960, height: 540 })],
+  engine: { stepMs: 1000 / 60 },
+});
+game.ctx.events.on(PLATFORMER_HUD, (state) => { /* 画 HUD */ });
+```
+
+`PLATFORMER_HUD` 广播：金币、生命、最高分、状态（playing/dead/cleared/paused）、进度、用时、逻辑帧。
+
+## 已知边界
+
+- 第一版只有矩形/单向/移动平台三样地形，**没有斜坡、梯子、可推箱**
+- 角色是几何图形，贴图与龙骨动画的接入点在 `index.ts` 的 `playerG` 与动画事件（`StepEvents.jumped / landed / hitWall`）
+- 需要真实物理交互（堆叠、可破坏物）时，适合另立 `dynamics` 能力，而不是把角色控制器换成刚体
