@@ -7,8 +7,9 @@ import type {
     Unsubscribe,
 } from '@loongbones-engine/contracts';
 
-export interface PixiRendererOptions extends RendererOptions {
-    /** 挂载容器。不传则铺满 window，并自动 append 到 document.body */
+export { createDebugDraw, type DebugDraw, type DebugDrawOptions, type DebugShapeStyle } from './debug.js';
+
+export interface PixiRendererOptions extends RendererOptions {    /** 挂载容器。不传则铺满 window，并自动 append 到 document.body */
     parent?: HTMLElement;
     antialias?: boolean;
 }

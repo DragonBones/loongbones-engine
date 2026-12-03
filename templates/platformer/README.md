@@ -86,6 +86,22 @@ Celeste / TowerFall 是把这层做到极致的代表（整数像素 + remainder
   "fx": { "particles": true, "maxParticles": 120, "screenShake": 1, "parallax": true } }
 ```
 
+## 调试绘制
+
+`debug.enabled` 打开后，模板会在世界层上叠一层线框（`createDebugDraw`）：地形绿框、单向平台青虚线、移动平台连同它的往返轨迹、尖刺红框、金币与终点的外框、玩家碰撞盒 + 脚底探测点 + 速度矢量。右上角一块数值面板显示 fps / 位置 / 速度 / onGround / coyote / jumpBuffer / 金币 / 状态。
+
+```json
+{ "debug": { "enabled": true, "hud": true } }
+```
+
+宿主在 `input` 里给一个 `debug` 动作就能热切换（示例绑 F1）：
+
+```ts
+actions: { debug: ['F1'] }
+```
+
+关掉时零开销：不创建 Graphics、不挂 ticker 回调、不解析面板文本。
+
 ## 用龙骨骨架当角色
 
 内置几何体只是兜底。给 `player.skin` 并在宿主装配 `createDragonBonesModule()`，角色就换成骨骼动画：

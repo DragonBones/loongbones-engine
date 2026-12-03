@@ -40,6 +40,7 @@ async function main(): Promise<void> {
             jump: ['Space', 'KeyW', 'ArrowUp'],
             pause: ['KeyP', 'Escape'],
             restart: ['KeyR'],
+            debug: ['F1'],
         },
         axes: {
             move: {

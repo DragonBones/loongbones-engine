@@ -20,6 +20,7 @@
   "dependencies": {
     "@loongbones-engine/config": "workspace:*",
     "@loongbones-engine/contracts": "workspace:*",
+    "@loongbones-engine/renderer-pixi": "workspace:*",
     "pixi.js": "^8.22.0"
   },
   "devDependencies": {

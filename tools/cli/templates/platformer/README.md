@@ -23,6 +23,7 @@ loongbones validate
 - `A / D` 或 `← / →` 移动
 - `空格 / W / ↑` 跳跃（**按住跳得更高**）
 - `P / Esc` 暂停，`R` 重开
+- `F1` 调试线框（需在 `game.config.json` 里打开 `debug.enabled`）
 
 ## 关卡
 
@@ -61,7 +62,8 @@ loongbones validate
   "level": { "url": "level.json" },
   "player": { "jumpSpeed": 430 },     // 起跳初速，跳高 ≈ jumpSpeed² / 2g
   "camera": { "lerp": 0.1 },          // 相机跟随松紧
-  "audio":  { "volume": 0.65 }        // 0 静音
+  "audio":  { "volume": 0.65 },       // 0 静音
+  "debug":  { "enabled": false }      // true 时叠加碰撞盒/矢量线框，F1 热切换；hud 控制右上角数值面板
 }
 ```
 

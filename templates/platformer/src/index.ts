@@ -1,5 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import type { AnimApi, AudioApi, GamePlugin, RenderApi, StorageApi } from '@loongbones-engine/contracts';
+import { createDebugDraw, type DebugDraw } from '@loongbones-engine/renderer-pixi';
 import { createPlatformerConfig, type PlatformerConfig } from './config.js';
 import { SolidGrid, levelBounds, parseLevel, type LevelData, type Solid } from './level.js';
 import { createBody, stepBody, type Body, type ControllerConfig, type TerrainSource } from './controller.js';
@@ -167,6 +168,7 @@ export function createPlatformerPlugin(
 
     let unsubscribe: (() => void) | null = null;
     let playerRef: PlayerView | null = null;
+    let dbg: DebugDraw | null = null;
 
     return {
         id: 'platformer',
@@ -333,6 +335,12 @@ export function createPlatformerPlugin(
             const player = new PlayerView(pw, ph, { art, uprightOnHurt: art ? false : undefined });
             playerRef = player;
             worldLayer.addChild(player.root);
+
+            // ---- 调试绘制 ----
+            // 挂在 worldLayer 上：跟着相机走；创建在最后，渲染顺序压在角色和粒子之上
+            dbg = cfg.debug.enabled
+                ? createDebugDraw(ctx.caps.render, { parent: worldLayer, hud: cfg.debug.hud })
+                : null;
 
             const spawn = { x: level.spawn.x - pw / 2, y: level.spawn.y - ph / 2 };
             const body: Body = createBody(spawn.x, spawn.y, pw, ph);
@@ -516,7 +524,58 @@ export function createPlatformerPlugin(
                 }
             };
 
+            const drawDebug = (): void => {
+                if (!dbg || !dbg.visible) return;
+                dbg.clear();
+
+                for (const s of level.solids) {
+                    if (s.oneWay) {
+                        dbg.dashedRect(s.x, s.y, s.w, s.h, { color: 0x7dd3fc });
+                    } else {
+                        dbg.rect(s.x, s.y, s.w, s.h, { color: 0x6ee7a0, fill: 0x6ee7a0, fillAlpha: 0.05 });
+                    }
+                }
+                for (const m of movers) {
+                    dbg.rect(m.rect.x, m.rect.y, m.rect.w, m.rect.h, { color: 0x38bdf8, width: 2 });
+                    // 往返轨迹：从起点到终点画一条淡线
+                    dbg.line(m.baseX, m.baseY, m.baseX + m.dx, m.baseY + m.dy, {
+                        color: 0x38bdf8,
+                        alpha: 0.25,
+                    });
+                }
+                for (const hz of level.hazards ?? []) {
+                    dbg.rect(hz.x, hz.y, hz.w, hz.h, { color: 0xf87171, width: 2 });
+                }
+                for (const c of coinViews) {
+                    if (!c.taken) dbg.circle(c.x, c.y, COIN_RADIUS, { color: 0xfbbf24 });
+                }
+                dbg.rect(level.goal.x, level.goal.y, level.goal.w, level.goal.h, {
+                    color: 0x4ade80,
+                    width: 2,
+                });
+
+                // 玩家：碰撞盒、脚底探测点、速度矢量（缩放 0.05 免得箭头飞出屏幕）
+                dbg.rect(body.x, body.y, body.w, body.h, { color: 0xffd166, width: 2 });
+                dbg.cross(body.x + body.w / 2, body.y + body.h, 5, { color: 0xffd166, alpha: 0.6 });
+                dbg.arrow(
+                    body.x + body.w / 2,
+                    body.y + body.h / 2,
+                    body.vx * 0.05,
+                    body.vy * 0.05,
+                    { color: 0xff6b6b, width: 2 },
+                );
+
+                dbg.setLines([
+                    `pos  ${body.x.toFixed(0)} / ${body.y.toFixed(0)}`,
+                    `vel  ${body.vx.toFixed(0)} / ${body.vy.toFixed(0)}`,
+                    `on ${body.onGround ? 'T' : 'F'}  coyote ${body.coyoteMs.toFixed(0)}  buf ${body.jumpBufferMs.toFixed(0)}`,
+                    `coin ${coins}/${coinViews.length}  life ${lives}  ${status}`,
+                ]);
+            };
+
             const step = (dtMs: number): void => {
+                if (dbg && ctx.input.justPressed('debug')) dbg.toggle();
+
                 if (ctx.input.justPressed('restart')) reset();
 
                 if (
@@ -628,6 +687,7 @@ export function createPlatformerPlugin(
 
                 syncViews();
                 if (frame % 6 === 0) emitHud();
+                drawDebug();
             };
 
             unsubscribe = ctx.engine.onStep(step);
@@ -637,6 +697,8 @@ export function createPlatformerPlugin(
         dispose(ctx) {
             unsubscribe?.();
             unsubscribe = null;
+            dbg?.destroy();
+            dbg = null;
             playerRef?.disposeArt();
             playerRef = null;
             const stage = ctx.caps.render.stage as Container;

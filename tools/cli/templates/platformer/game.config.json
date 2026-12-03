@@ -2,5 +2,6 @@
   "level": { "url": "level.json" },
   "player": { "jumpSpeed": 430 },
   "camera": { "lerp": 0.1 },
-  "audio": { "volume": 0.65 }
+  "audio": { "volume": 0.65 },
+  "debug": { "enabled": false }
 }

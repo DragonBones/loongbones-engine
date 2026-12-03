@@ -83,6 +83,12 @@ export const platformerSchema = z.object({
         baseUrl: z.string(),
         volume: z.number().min(0).max(1),
     }),
+    debug: z.object({
+        /** 调试绘制：地形/实体轮廓、玩家碰撞盒与速度矢量、数值面板 */
+        enabled: z.boolean(),
+        /** 右上角数值面板 */
+        hud: z.boolean(),
+    }),
 });
 
 export type PlatformerConfig = z.infer<typeof platformerSchema>;
@@ -122,6 +128,10 @@ export const platformerDefaults: Partial<PlatformerConfig> = {
         enabled: true,
         baseUrl: '/assets/sfx/',
         volume: 0.7,
+    },
+    debug: {
+        enabled: false,
+        hud: true,
     },
 };
 

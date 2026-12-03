@@ -14,7 +14,8 @@
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
   },
   "dependencies": {
     "@loongbones-engine/contracts": "workspace:*"
@@ -24,7 +25,8 @@
   },
   "devDependencies": {
     "pixi.js": "^8.22.0",
-    "typescript": "^5.6.0"
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
   },
   "license": "MIT",
   "files": [
