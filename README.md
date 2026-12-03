@@ -107,9 +107,9 @@ const game = await createGame({
 ## 开发
 
 ```bash
+corepack pnpm -r run build      # 先 build：包间类型走 dist，干净检出没有 dist
 corepack pnpm -r run typecheck
-corepack pnpm run test      # 串行跑：并行 vitest 会吃光内存
-corepack pnpm -r run build
+corepack pnpm run test          # 串行跑：并行 vitest 会吃光内存
 ```
 
 `corepack pnpm` 是必须的：本机 pnpm 不在 PATH 上。

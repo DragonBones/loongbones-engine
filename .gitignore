@@ -1,5 +1,30 @@
+# 依赖
 node_modules/
-research/
-examples/
-docs/
+
+# 构建产物：由 pnpm -r build 生成，发布时 files 字段只带 dist，不进仓库
 dist/
+
+# 内部材料：本地调研、设计计划、验证示例，不随开源仓库发布
+research/
+docs/
+examples/
+
+# 日志与临时产物
+*.log
+*.tgz
+*.tsbuildinfo
+coverage/
+.pnpm-store/
+
+# 本地环境与密钥
+.env
+.env.*
+!.env.example
+*.local
+
+# 编辑器 / 操作系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

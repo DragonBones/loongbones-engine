@@ -23,12 +23,14 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Build
+        # 必须先 build：包间依赖的类型走 package.json 的 types → dist，
+        # 干净检出没有 dist，先 typecheck / test 会直接报模块解析失败
+        run: pnpm -r run build
+
       - name: Typecheck
         run: pnpm -r run typecheck
 
       - name: Test
         # 串行跑：vitest 每个包都要起一个 node 进程，并行（-r 默认并发）在 8G 的 runner 上会 OOM
         run: pnpm run test
-
-      - name: Build
-        run: pnpm -r run build
