@@ -104,6 +104,19 @@ actions: { debug: ['F1'] }
 
 关掉时零开销：不创建 Graphics、不挂 ticker 回调、不解析面板文本。
 
+## 触摸操作
+
+模板不内置摇杆界面，宿主接一行就有：
+
+```ts
+import { KeyboardInput, VirtualPad } from '@loongbones-engine/input';
+
+const input = new KeyboardInput({ actions, axes });
+new VirtualPad(input);        // 触摸设备自动出现，桌面端不出现
+```
+
+摇杆推的是 `axes` 里的 `move`，右下两个按钮映射到 `jump` / `pause`，和键盘走同一套 `justPressed` 管线。桌面端想预览可以用 `?pad=1` 强制显示。
+
 ## 用龙骨骨架当角色
 
 内置几何体只是兜底。给 `player.skin` 并在宿主装配 `createDragonBonesModule()`，角色就换成骨骼动画：

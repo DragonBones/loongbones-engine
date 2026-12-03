@@ -24,6 +24,7 @@ loongbones validate
 - `空格 / W / ↑` 跳跃（**按住跳得更高**）
 - `P / Esc` 暂停，`R` 重开
 - `F1` 调试线框（需在 `game.config.json` 里打开 `debug.enabled`）
+- 触摸设备：左下摇杆移动，右下「跳」「暂停」；桌面端 `?pad=1` 可预览摇杆
 
 ## 关卡
 

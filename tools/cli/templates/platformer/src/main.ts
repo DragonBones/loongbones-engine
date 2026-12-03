@@ -1,4 +1,4 @@
-import { KeyboardInput } from '@loongbones-engine/input';
+import { KeyboardInput, VirtualPad } from '@loongbones-engine/input';
 import { createAudioModule } from '@loongbones-engine/audio';
 import { createGame } from '@loongbones-engine/plugin-sdk';
 import { pixiRenderer, type PixiRendererHandle } from '@loongbones-engine/renderer-pixi';
@@ -73,6 +73,12 @@ async function main(): Promise<void> {
     });
 
     let hud: PlatformerHudState | null = null;
+
+    // 触摸设备自动出现虚拟摇杆；桌面端可用 ?pad=1 强制显示，方便调试
+    const pad = new VirtualPad(input, {
+        force: new URLSearchParams(location.search).get('pad') === '1',
+    });
+    window.addEventListener('pagehide', () => pad.destroy());
 
     const paint = (): void => {
         const coins = hud?.coins ?? 0;

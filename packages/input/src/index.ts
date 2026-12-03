@@ -1,9 +1,14 @@
 import type { AxisState, InputApi } from '@loongbones-engine/contracts';
+import type { VirtualInputSink } from './virtual-pad.js';
+
+export { VirtualPad, stickAxis, type StickVector, type VirtualPadOptions, type VirtualInputSink } from './virtual-pad.js';
 
 export interface AxisBinding {
     positive: string;
     negative: string;
 }
+
+const clampAxis = (value: number): number => (value < -1 ? -1 : value > 1 ? 1 : value);
 
 export interface InputOptions {
     /**
@@ -27,7 +32,7 @@ export interface InputOptions {
  * justPressed 的语义是"上一个逻辑步到本步之间发生了一次按下"——
  * 所以必须每逻辑步调用一次 update()，由 Engine.onStep 挂钩最稳。
  */
-export class KeyboardInput implements InputApi {
+export class KeyboardInput implements InputApi, VirtualInputSink {
     readonly pointer = { x: 0, y: 0, down: false };
 
     private readonly actions: Record<string, readonly string[]>;
@@ -41,6 +46,9 @@ export class KeyboardInput implements InputApi {
     private readonly releasedNow = new Set<string>();
     private readonly pendingPressed = new Set<string>();
     private readonly pendingReleased = new Set<string>();
+    /** 虚拟输入（摇杆/手柄）按住的动作与轴值 */
+    private readonly virtualDown = new Set<string>();
+    private readonly virtualAxes = new Map<string, { x: number; y: number }>();
 
     constructor(options: InputOptions = {}) {
         this.actions = options.actions ?? {};
@@ -58,6 +66,7 @@ export class KeyboardInput implements InputApi {
     }
 
     isDown(action: string): boolean {
+        if (this.virtualDown.has(action)) return true;
         const codes = this.actions[action];
         if (!codes) return false;
         for (const code of codes) if (this.codesDown.has(code)) return true;
@@ -74,11 +83,38 @@ export class KeyboardInput implements InputApi {
 
     axis(action: string): AxisState {
         const def = this.axes[action];
-        if (!def) return { x: 0, y: 0 };
+        const virtual = this.virtualAxes.get(action);
+        if (!def) return { x: clampAxis(virtual?.x ?? 0), y: clampAxis(virtual?.y ?? 0) };
+        const keyX = this.resolve(def.x);
+        const keyY = this.resolve(def.y);
+        // 键盘和摇杆同时给值：键盘优先（桌面调试时不会被摇杆残留拖住）
         return {
-            x: this.resolve(def.x),
-            y: this.resolve(def.y),
+            x: clampAxis(keyX !== 0 ? keyX : (virtual?.x ?? 0)),
+            y: clampAxis(keyY !== 0 ? keyY : (virtual?.y ?? 0)),
         };
+    }
+
+    /**
+     * 虚拟输入源（摇杆、手柄）写轴值。键盘同时有输入时以键盘为准。
+     * 每帧都可调用，内部直接覆盖。
+     */
+    setVirtualAxis(action: string, x: number, y = 0): void {
+        if (x === 0 && y === 0) this.virtualAxes.delete(action);
+        else this.virtualAxes.set(action, { x, y });
+    }
+
+    /**
+     * 虚拟输入源按住/松开一个动作。按下会走 `justPressed` 的同一套管线，
+     * 所以模板里的 `justPressed('jump')` 对触摸按钮同样生效。
+     */
+    setVirtualAction(action: string, down: boolean): void {
+        if (down) {
+            if (!this.isDown(action)) this.pendingPressed.add(action);
+            this.virtualDown.add(action);
+            return;
+        }
+        const wasDown = this.virtualDown.delete(action);
+        if (wasDown && !this.isDown(action)) this.pendingReleased.add(action);
     }
 
     /** 每逻辑步调用一次：消费累积的按下/松开事件 */
@@ -103,6 +139,8 @@ export class KeyboardInput implements InputApi {
         this.releasedNow.clear();
         this.pendingPressed.clear();
         this.pendingReleased.clear();
+        this.virtualDown.clear();
+        this.virtualAxes.clear();
     }
 
     // ------------------------------------------------------------------ 内部
@@ -165,6 +203,9 @@ export class KeyboardInput implements InputApi {
     private onBlur = (): void => {
         this.codesDown.clear();
         this.pointer.down = false;
+        for (const action of this.virtualDown) this.pendingReleased.add(action);
+        this.virtualDown.clear();
+        this.virtualAxes.clear();
     };
 
     private setPointer(clientX: number, clientY: number): void {
