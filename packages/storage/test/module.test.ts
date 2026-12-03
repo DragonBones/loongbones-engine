@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { ModuleHost, StorageApi } from '@loongbones-engine/contracts';
-import { MemoryStorageBackend, createStorageModule } from '../src/module.js';
+import {
+    MemoryStorageBackend,
+    createStorageModule,
+    type StorageModuleOptions,
+} from '../src/module.js';
 
-function install(
-    options: { namespace?: string; backend?: MemoryStorageBackend } = {},
-): StorageApi {
+function install(options: StorageModuleOptions = {}): StorageApi {
     const caps: Record<string, unknown> = {};
     const host = {
         caps,
@@ -68,5 +70,70 @@ describe('storage 模块', () => {
         expect(() => api.set('x', 1)).not.toThrow();
         backend.setItem = original;
         expect(api.get('x')).toBeUndefined();
+    });
+});
+
+describe('存档版本迁移', () => {
+    it('给出 version 后写入带包裹，读回解包', () => {
+        const backend = new MemoryStorageBackend();
+        const api = install({ backend, version: 2 });
+
+        api.set('save', { coins: 3 });
+        expect(backend.getItem('loongbones:save')).toContain('"v":2');
+        expect(api.get('save')).toEqual({ coins: 3 });
+    });
+
+    it('老裸数据从版本 0 逐级升级并写回', () => {
+        const backend = new MemoryStorageBackend();
+        backend.setItem('loongbones:save', JSON.stringify({ coins: 1 }));
+
+        const api = install({
+            backend,
+            version: 2,
+            migrations: {
+                0: (data) => ({ ...(data as Record<string, unknown>), speed: 1 }),
+                1: (data) => ({ ...(data as Record<string, unknown>), speed: 2 }),
+            },
+        });
+
+        expect(api.get('save')).toEqual({ coins: 1, speed: 2 });
+        expect(backend.getItem('loongbones:save')).toBe('{"v":2,"d":{"coins":1,"speed":2}}');
+        expect(api.get('save')).toEqual({ coins: 1, speed: 2 });
+    });
+
+    it('迁移函数抛错时返回 undefined，且不删旧数据', () => {
+        const backend = new MemoryStorageBackend();
+        backend.setItem('loongbones:save', JSON.stringify({ coins: 1 }));
+
+        const api = install({
+            backend,
+            version: 1,
+            migrations: {
+                0: () => {
+                    throw new Error('bad data');
+                },
+            },
+        });
+
+        expect(api.get('save')).toBeUndefined();
+        expect(backend.getItem('loongbones:save')).toContain('coins');
+    });
+
+    it('缺少某一级迁移函数时停在当前版本，不写回', () => {
+        const backend = new MemoryStorageBackend();
+        backend.setItem('loongbones:save', JSON.stringify({ coins: 1 }));
+
+        const api = install({ backend, version: 3, migrations: { 0: () => ({ step: 1 }) } });
+
+        expect(api.get('save')).toEqual({ step: 1 });
+        expect(backend.getItem('loongbones:save')).toContain('"coins"');
+    });
+
+    it('记录版本高于当前版本时原样返回', () => {
+        const backend = new MemoryStorageBackend();
+        backend.setItem('loongbones:save', JSON.stringify({ v: 5, d: { future: true } }));
+
+        const api = install({ backend, version: 2 });
+        expect(api.get('save')).toEqual({ future: true });
     });
 });

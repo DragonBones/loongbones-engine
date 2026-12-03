@@ -32,14 +32,14 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 | `@loongbones-engine/renderer-pixi` | PixiJS v8 渲染器封装，固定设计分辨率与缩放；含 `createDebugDraw` 调试层（碰撞盒/矢量/数值面板） |
 | `@loongbones-engine/input` | 动作式键鼠输入，`justPressed` 按逻辑步对齐 |
 | `@loongbones-engine/config` | zod 校验、默认值深合并、版本迁移 |
-| `@loongbones-engine/assets` | 基于 `@pixi/assets` 的资源清单与引用计数 |
+| `@loongbones-engine/assets` | 基于 `@pixi/assets` 的资源清单、引用计数与失败重试（3 次指数退避） |
 | `@loongbones-engine/physics-aabb` | 均匀网格 broadphase + 圆/盒查询，零外部物理依赖 |
 | `@loongbones-engine/physics-box2d` | 同一 `physics` 契约的 Box2D 实现（kinematic+sensor broadphase、raycast），需要刚体时再换 |
 | `@loongbones-engine/ui-fairygui` | FairyGUI 运行时适配层 + `createFairyGuiModule`（含九宫格） |
 | `@loongbones-engine/anim-dragonbones` | 龙骨骨骼动画，动画时钟挂在逻辑步上；骨架数据按 URL 引用计数，每个 Game 持有独立时钟 |
 | `@loongbones-engine/audio` | WebAudio 音效：缓冲缓存、主音量、即发即用 handle |
 | `@loongbones-engine/splash` | 启动画面：logo + 进度条 + 淡出，纯 DOM、零依赖，WebGL 起来之前就能显示 |
-| `@loongbones-engine/storage` | 命名空间化的 JSON 存档，localStorage 不可用时退回内存 |
+| `@loongbones-engine/storage` | 命名空间化的 JSON 存档，localStorage 不可用时退回内存；可选版本号与逐级迁移 |
 | `@loongbones-engine/plugin-sdk` | `planModules` / `assembleModules` / `createGame` / 泄漏快照 |
 | `@loongbones-engine/engine` | 元包：一把 re-export 跑打飞机所需的基础包，可选能力仍显式注册 |
 | `@loongbones-engine/template-shoot-em-up` | 竖版打飞机玩法模板（波次、对象池、碰撞、压力模式） |

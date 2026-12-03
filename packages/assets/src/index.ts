@@ -1,5 +1,8 @@
 import { Assets, type AssetInitOptions } from 'pixi.js';
 import type { AssetApi } from '@loongbones-engine/contracts';
+import { withRetry, type RetryOptions } from './retry.js';
+
+export { withRetry, type RetryOptions } from './retry.js';
 
 export interface AssetEntry {
     alias: string;
@@ -94,9 +97,14 @@ export interface BundleLoadResult {
  *
  * 引用计数解决一个常见坑：两个场景同时依赖 "game" bundle，先退出的那个卸载后，
  * 另一个还在用却拿到空的纹理。这里只有计数归零才真正 unload。
+ *
+ * 加载默认带重试（3 次，指数退避），可以通过构造参数覆盖；重试期间
+ * `onProgress` 会按当前这一轮上报，进度可能回退，调用方自行决定是否钳制。
  */
 export class PixiAssets implements AssetApi {
     private readonly refs = new Map<string, number>();
+
+    constructor(private readonly retry: RetryOptions = {}) {}
 
     async init(manifest: AssetManifest): Promise<void> {
         const options: AssetInitOptions = {
@@ -113,7 +121,10 @@ export class PixiAssets implements AssetApi {
             return;
         }
 
-        await Assets.loadBundle(name, (progress: number) => onProgress?.(progress));
+        await withRetry(
+            () => Assets.loadBundle(name, (progress: number) => onProgress?.(progress)),
+            this.retry,
+        );
         this.refs.set(name, 1);
     }
 
