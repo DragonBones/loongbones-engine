@@ -138,6 +138,9 @@ importers:
 
   examples/m5-reskin:
     dependencies:
+      '@loongbones-engine/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
       '@loongbones-engine/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -153,6 +156,9 @@ importers:
       '@loongbones-engine/renderer-pixi':
         specifier: workspace:*
         version: link:../../packages/renderer-pixi
+      '@loongbones-engine/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
       '@loongbones-engine/template-shoot-em-up':
         specifier: workspace:*
         version: link:../../templates/shoot-em-up
@@ -310,6 +316,34 @@ importers:
       vitest:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.20.7)
+
+  packages/engine:
+    dependencies:
+      '@loongbones-engine/assets':
+        specifier: workspace:*
+        version: link:../assets
+      '@loongbones-engine/config':
+        specifier: workspace:*
+        version: link:../config
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@loongbones-engine/core':
+        specifier: workspace:*
+        version: link:../core
+      '@loongbones-engine/input':
+        specifier: workspace:*
+        version: link:../input
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../renderer-pixi
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
 
   packages/input:
     dependencies:

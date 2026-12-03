@@ -1,10 +1,12 @@
 import { Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
 import type {
+    AudioApi,
     EntityId,
     GamePlugin,
     PhysicsApi,
     PhysicsBody,
     RenderApi,
+    StorageApi,
     SystemLike,
     WorldApi,
 } from '@loongbones-engine/contracts';
@@ -29,6 +31,7 @@ export const SHOOTER_HUD = 'shooter:hud';
 
 export interface ShooterHudState {
     score: number;
+    best: number;
     lives: number;
     bullets: number;
     enemies: number;
@@ -81,6 +84,23 @@ export function createShooterPlugin(
             const input = ctx.input;
             const events = ctx.events;
             const rng = ctx.rng;
+
+            // audio / storage 是可选能力：宿主没装就静音、最高分只存在内存里
+            const audio = (ctx.caps as { audio?: AudioApi }).audio;
+            const storage = (ctx.caps as { storage?: StorageApi }).storage;
+            const sound = cfg.audio;
+            const bestKey = cfg.storage?.bestKey ?? 'shooter:best';
+            let best = storage?.get<number>(bestKey) ?? 0;
+
+            const playSound = (name: 'shoot' | 'hit' | 'boom'): void => {
+                const url = sound?.[name];
+                if (!audio || !url) return;
+                try {
+                    audio.play(url, { volume: sound?.volume });
+                } catch {
+                    // 音效出问题不能拦住玩法
+                }
+            };
 
             const width = options.width;
             const height = options.height;
@@ -222,6 +242,8 @@ export function createShooterPlugin(
             // ---------------------------------------------------------- 生成器
 
             const spawnBullet = (x: number, y: number): void => {
+                // 压力模式每秒几百发，不播音效，免得音频开销干扰帧率验收
+                if (!cfg.stress.enabled) playSound('shoot');
                 const id = world.create([SHOOTER_TAGS.bullet]);
                 world.set(id, BODY, { x, y, r: cfg.player.bulletRadius } satisfies PhysicsBody);
                 views.set(id, { g: acquireView('bullet'), kind: 'bullet' });
@@ -329,7 +351,10 @@ export function createShooterPlugin(
                                 if (state.hp <= 0) {
                                     score += cfg.enemy.score;
                                     // 压力模式不爆碎屑：几百个粒子会把压力场景变成特效压测
-                                    if (!cfg.stress.enabled) spawnSparks(enemy.x, enemy.y);
+                                    if (!cfg.stress.enabled) {
+                                        spawnSparks(enemy.x, enemy.y);
+                                        playSound('boom');
+                                    }
                                     despawn(enemyId);
                                 }
                             }
@@ -356,11 +381,16 @@ export function createShooterPlugin(
                         despawn(enemyId);
                         spawnSparks(player.x, player.y);
                         flashAlpha = 1;
+                        playSound('hit');
                         lives -= 1;
                         events.emit('shooter:hit', { lives });
                         if (lives <= 0) {
                             lives = 0;
                             over = true;
+                            if (score > best) {
+                                best = score;
+                                storage?.set(bestKey, best);
+                            }
                             break;
                         }
                     }
@@ -389,6 +419,7 @@ export function createShooterPlugin(
             const emitHud = (): void => {
                 events.emit<ShooterHudState>(SHOOTER_HUD, {
                     score,
+                    best,
                     lives,
                     bullets: world.query(SHOOTER_TAGS.bullet).length,
                     enemies: world.query(SHOOTER_TAGS.enemy).length,

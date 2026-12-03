@@ -18,5 +18,14 @@
     "enemy": "assets/enemy.png",
     "bullet": "assets/bullet.png",
     "background": { "src": "assets/bg.png", "speed": 60 }
+  },
+  "audio": {
+    "shoot": "assets/shoot.wav",
+    "hit": "assets/hit.wav",
+    "boom": "assets/boom.wav",
+    "volume": 0.6
+  },
+  "storage": {
+    "bestKey": "best"
   }
 }

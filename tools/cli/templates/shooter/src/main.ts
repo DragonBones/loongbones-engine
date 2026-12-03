@@ -1,4 +1,6 @@
 import { KeyboardInput } from '@loongbones-engine/input';
+import { createAudioModule } from '@loongbones-engine/audio';
+import { createStorageModule } from '@loongbones-engine/storage';
 import { createAabbPhysicsModule } from '@loongbones-engine/physics-aabb';
 import { createGame } from '@loongbones-engine/plugin-sdk';
 import { pixiRenderer, type PixiRendererHandle } from '@loongbones-engine/renderer-pixi';
@@ -44,6 +46,9 @@ function createHudPlugin(): GamePlugin<{ ui: UiApi }> {
             const wave = makeText(16, 0x9fb0c6, WIDTH - 110, 14);
             wave.text = '波次 1';
 
+            const best = makeText(14, 0xffd166, WIDTH - 110, 40);
+            best.text = '最高 0';
+
             const overtime = makeText(28, 0xffd166, 150, 320);
             overtime.text = 'GAME OVER';
             overtime.visible = false;
@@ -60,6 +65,7 @@ function createHudPlugin(): GamePlugin<{ ui: UiApi }> {
                 score.text = `分数 ${state.score}`;
                 lives.text = '♥'.repeat(state.lives) || '—';
                 wave.text = `波次 ${state.wave} · 弹 ${state.bullets} · 敌 ${state.enemies}`;
+                best.text = `最高 ${state.best}`;
                 overtime.visible = state.over;
                 // 结算时 GAME OVER 已经占了同一行，只补重开提示
                 paused.visible = state.paused;
@@ -112,6 +118,8 @@ async function main(): Promise<void> {
         input,
         modules: [
             createAabbPhysicsModule({ cellSize: 64 }),
+            createAudioModule({ masterVolume: 0.6 }),
+            createStorageModule({ namespace: 'shooter' }),
             createFairyGuiModule({ width: WIDTH, height: HEIGHT }),
         ],
         plugins: [createShooterPlugin({ width: WIDTH, height: HEIGHT }), createHudPlugin()],

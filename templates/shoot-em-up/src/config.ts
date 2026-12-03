@@ -55,6 +55,29 @@ export const shooterSchema = z.object({
                 .optional(),
         })
         .optional(),
+    /**
+     * 音效（可选）：配了 URL 且宿主装了 audio 模块才会响，否则静音。
+     * 换音效同样是改这里指向的文件。
+     */
+    audio: z
+        .object({
+            shoot: z.string().min(1).optional(),
+            hit: z.string().min(1).optional(),
+            boom: z.string().min(1).optional(),
+            volume: z.number().min(0).max(1),
+        })
+        .optional(),
+    /**
+     * 存档（可选）：只存最高分。宿主装了 storage 模块才会落盘，
+     * 没装就是内存里的一个数（会话结束即失）。
+     * bestKey 只写键名，命名空间前缀由 storage 模块拼，
+     * 写 'shooter:best' 会变成 'shooter:shooter:best'。
+     */
+    storage: z
+        .object({
+            bestKey: z.string().min(1),
+        })
+        .optional(),
 });
 
 export type ShooterConfig = z.infer<typeof shooterSchema>;
@@ -81,6 +104,8 @@ export const shooterDefaults: Partial<ShooterConfig> = {
         { count: 9, spawnEveryMs: 380, speed: 190, hp: 4 },
     ],
     stress: { enabled: false, bullets: 300, enemies: 40, bulletSpeed: 300 },
+    audio: { volume: 0.6 },
+    storage: { bestKey: 'best' },
 };
 
 export function createShooterConfig(source: unknown = {}): Config<ShooterConfig> {

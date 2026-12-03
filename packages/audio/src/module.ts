@@ -51,6 +51,15 @@ export function createAudioModule(options: AudioModuleOptions = {}): Module<'aud
         return context;
     };
 
+    /**
+     * 浏览器只在「用户手势」的同一个任务里允许 resume。
+     * 玩法里播音效都是在 ticker 里（不算手势），所以要在第一次点击/按键时把它解锁。
+     */
+    const unlock = (): void => {
+        if (!context || disposed) return;
+        if (context.state === 'suspended') void context.resume().catch(() => undefined);
+    };
+
     const load = (url: string): Promise<AudioBuffer> => {
         const cached = buffers.get(url);
         if (cached) return cached;
@@ -138,9 +147,17 @@ export function createAudioModule(options: AudioModuleOptions = {}): Module<'aud
         provides: ['audio'],
         setup(host) {
             host.provide('audio', api);
+            if (typeof document !== 'undefined') {
+                document.addEventListener('pointerdown', unlock, { once: true });
+                document.addEventListener('keydown', unlock, { once: true });
+            }
         },
         dispose() {
             disposed = true;
+            if (typeof document !== 'undefined') {
+                document.removeEventListener('pointerdown', unlock);
+                document.removeEventListener('keydown', unlock);
+            }
             api.stopAll();
             buffers.clear();
             master?.disconnect();

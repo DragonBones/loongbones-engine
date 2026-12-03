@@ -39,6 +39,7 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 | `@loongbones-engine/audio` | WebAudio 音效：缓冲缓存、主音量、即发即用 handle |
 | `@loongbones-engine/storage` | 命名空间化的 JSON 存档，localStorage 不可用时退回内存 |
 | `@loongbones-engine/plugin-sdk` | `planModules` / `assembleModules` / `createGame` / 泄漏快照 |
+| `@loongbones-engine/engine` | 元包：一把 re-export 跑打飞机所需的基础包，可选能力仍显式注册 |
 | `@loongbones-engine/template-shoot-em-up` | 竖版打飞机玩法模板（波次、对象池、碰撞、压力模式） |
 | `@loongbones-engine/cli` | `loongbones create/validate/preview/build` |
 
