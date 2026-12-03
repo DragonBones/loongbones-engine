@@ -1,20 +1,22 @@
-import { buildProject, createProject, previewProject, validateProject } from './commands.js';
+import { buildProject, createProject, isTemplateName, previewProject, TEMPLATES, validateProject, type TemplateName } from './commands.js';
 
-export type { CreateOptions, CreateResult, ValidateResult } from './commands.js';
-export { buildProject, createProject, previewProject, validateProject } from './commands.js';
+export type { CreateOptions, CreateResult, TemplateName, ValidateResult } from './commands.js';
+export { buildProject, createProject, isTemplateName, previewProject, TEMPLATES, validateProject } from './commands.js';
 
 const USAGE = `loongbones <command> [options]
 
 命令：
-  create <dir>        生成一个可运行的打飞机工程
-      --workspace     依赖写成 workspace:*（放进 monorepo 时用）
-      --name <name>   指定 package 名
-  validate [dir]      校验 game.config.json
+  create <dir>        生成一个可运行的工程
+      --template <name>  品类模板：${TEMPLATES.join(' | ')}（默认 shooter）
+      --workspace        依赖写成 workspace:*（放进 monorepo 时用）
+      --name <name>      指定 package 名
+  validate [dir]      校验 game.config.json（平台工程连带校验 level.json）
   preview [dir]       起 vite 开发服务器（--port 指定端口）
   build [dir]         产出 dist
 
 示例：
   loongbones create examples/my-shooter --workspace
+  loongbones create examples/my-platformer --template platformer --workspace
   loongbones validate
   loongbones preview --port 5180
 `;
@@ -47,12 +49,22 @@ export async function run(argv: readonly string[], log: (line: string) => void =
     if (command === 'create') {
         const workspace = takeFlag(args, '--workspace');
         const name = takeOption(args, '--name');
+        const template = takeOption(args, '--template');
         const target = args[0];
         if (!target) {
-            log('create 需要目标目录，例如：loongbones create examples/my-game --workspace');
+            log('create 需要目标目录，例如：loongbones create examples/my-game --template platformer --workspace');
             return 1;
         }
-        const result = await createProject({ target, workspace, packageName: name });
+        if (template && !isTemplateName(template)) {
+            log(`--template 只支持：${TEMPLATES.join(' / ')}，收到 ${template}`);
+            return 1;
+        }
+        const result = await createProject({
+            target,
+            workspace,
+            packageName: name,
+            template: template as TemplateName | undefined,
+        });
         log(`已生成 ${result.files.length} 个文件 → ${result.dir}`);
         for (const file of result.files) log(`  ${file}`);
         log('下一步：安装依赖后运行 loongbones preview');

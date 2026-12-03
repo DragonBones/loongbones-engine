@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createPlatformerConfig, parseLevel as parsePlatformerLevel } from '@loongbones-engine/template-platformer';
 
 /** 脚手架模板根目录：dist/../templates 与 src/../templates 都指向 tools/cli/templates */
 const TEMPLATE_ROOT = fileURLToPath(new URL('../templates', import.meta.url));
@@ -16,11 +17,21 @@ const BINARY_EXTENSIONS = new Set([
     '.ttf', '.otf', '.woff', '.woff2', '.fnt',
 ]);
 
+/** 品类模板：每个模板对应 templates/<name> 脚手架 + 一个玩法包 */
+export const TEMPLATES = ['shooter', 'platformer'] as const;
+export type TemplateName = (typeof TEMPLATES)[number];
+
+export function isTemplateName(value: string): value is TemplateName {
+    return (TEMPLATES as readonly string[]).includes(value);
+}
+
 export interface CreateOptions {
     target: string;
     /** 生成的工程用 workspace:* 依赖，可直接放进 monorepo 的 examples 下 */
     workspace?: boolean;
     packageName?: string;
+    /** 品类模板，默认 shooter */
+    template?: TemplateName;
 }
 
 export interface CreateResult {
@@ -56,9 +67,10 @@ export async function createProject(options: CreateOptions): Promise<CreateResul
     }
 
     const packageName = options.packageName ?? defaultPackageName(target);
-    const templateDir = path.join(TEMPLATE_ROOT, 'shooter');
+    const template = options.template ?? 'shooter';
+    const templateDir = path.join(TEMPLATE_ROOT, template);
     if (!existsSync(templateDir)) {
-        throw new Error(`找不到脚手架模板：${templateDir}`);
+        throw new Error(`找不到脚手架模板：${templateDir}（可用：${TEMPLATES.join(' / ')}）`);
     }
 
     await mkdir(target, { recursive: true });
@@ -94,7 +106,38 @@ export interface ValidateResult {
     errors: string[];
 }
 
-/** 读工程的 game.config.json，用玩法模板的 schema 校验 */
+/** 按 package.json 依赖判断工程用了哪个品类模板，缺省按 shooter 处理 */
+async function detectTemplate(root: string): Promise<TemplateName> {
+    try {
+        const pkg = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')) as {
+            dependencies?: Record<string, string>;
+            devDependencies?: Record<string, string>;
+        };
+        const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
+        if (deps['@loongbones-engine/template-platformer']) return 'platformer';
+    } catch {
+        /* 没有 package.json 就按默认模板 */
+    }
+    return 'shooter';
+}
+
+/** 关卡文件相对 public/ 解析（level.url 是页面根路径） */
+async function validateLevel(root: string, levelUrl: string): Promise<string[]> {
+    const levelPath = path.join(root, 'public', levelUrl.replace(/^\//, ''));
+    const where = path.relative(root, levelPath).split(path.sep).join('/');
+    if (!existsSync(levelPath)) return [`${where}: 找不到关卡文件`];
+    try {
+        const raw = JSON.parse(await readFile(levelPath, 'utf8'));
+        parsePlatformerLevel(raw);
+        return [];
+    } catch (error) {
+        const issues = (error as { issues?: { path: string; message: string }[] }).issues;
+        if (issues) return issues.map((i) => `${where} ${i.path}: ${i.message}`);
+        return [`${where}: ${(error as Error).message}`];
+    }
+}
+
+/** 读工程的 game.config.json，按品类模板的 schema 校验；平台工程还会校验关卡文件 */
 export async function validateProject(dir: string): Promise<ValidateResult> {
     const root = path.resolve(dir);
     const configPath = path.join(root, 'game.config.json');
@@ -109,15 +152,30 @@ export async function validateProject(dir: string): Promise<ValidateResult> {
         return { ok: false, errors: [`game.config.json 不是合法 JSON：${(error as Error).message}`] };
     }
 
+    const template = await detectTemplate(root);
+    if (template === 'platformer') {
+        try {
+            const config = createPlatformerConfig(source).get<{ level: { url: string } }>();
+            const levelErrors = await validateLevel(root, config.level.url);
+            return { ok: levelErrors.length === 0, errors: levelErrors };
+        } catch (error) {
+            return { ok: false, errors: formatIssues(error) };
+        }
+    }
+
     const { createShooterConfig } = await import('@loongbones-engine/template-shoot-em-up/config');
     try {
         createShooterConfig(source);
         return { ok: true, errors: [] };
     } catch (error) {
-        const issues = (error as { issues?: { path: string; message: string }[] }).issues;
-        if (issues) return { ok: false, errors: issues.map((i) => `${i.path}: ${i.message}`) };
-        return { ok: false, errors: [(error as Error).message] };
+        return { ok: false, errors: formatIssues(error) };
     }
+}
+
+function formatIssues(error: unknown): string[] {
+    const issues = (error as { issues?: { path: string; message: string }[] }).issues;
+    if (issues) return issues.map((i) => `${i.path}: ${i.message}`);
+    return [(error as Error).message];
 }
 
 function runCommand(command: string, args: string[], cwd: string): Promise<number> {

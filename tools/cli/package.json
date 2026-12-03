@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@loongbones-engine/config": "workspace:*",
+    "@loongbones-engine/template-platformer": "workspace:*",
     "@loongbones-engine/template-shoot-em-up": "workspace:*"
   },
   "devDependencies": {

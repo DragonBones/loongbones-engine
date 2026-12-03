@@ -42,7 +42,8 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 | `@loongbones-engine/plugin-sdk` | `planModules` / `assembleModules` / `createGame` / 泄漏快照 |
 | `@loongbones-engine/engine` | 元包：一把 re-export 跑打飞机所需的基础包，可选能力仍显式注册 |
 | `@loongbones-engine/template-shoot-em-up` | 竖版打飞机玩法模板（波次、对象池、碰撞、压力模式） |
-| `@loongbones-engine/cli` | `loongbones create/validate/preview/build` |
+| `@loongbones-engine/template-platformer` | 横版平台跳跃玩法模板（自研角色控制器、三样地形、姿态/粒子/音效表现层） |
+| `@loongbones-engine/cli` | `loongbones create/validate/preview/build`（模板：shooter / platformer） |
 
 ## 快速开始
 
@@ -51,6 +52,8 @@ corepack pnpm install
 
 # 生成一个可运行的工程（--workspace 用 workspace:* 依赖，方便放进本仓库的 examples 下）
 node tools/cli/dist/bin.js create examples/my-shooter --workspace
+# 横版平台跳跃：--template platformer，会一并生成关卡与音效
+node tools/cli/dist/bin.js create examples/my-platformer --template platformer --workspace
 corepack pnpm install
 node tools/cli/dist/bin.js validate examples/my-shooter
 node tools/cli/dist/bin.js preview examples/my-shooter --port 5179

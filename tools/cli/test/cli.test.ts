@@ -97,6 +97,81 @@ describe('validate', () => {
     });
 });
 
+describe('platformer 模板', () => {
+    it('生成关卡、音效与平台依赖', async () => {
+        const base = await tempDir();
+        const target = path.join(base, 'pf-game');
+        const result = await createProject({ target, template: 'platformer', workspace: true });
+
+        expect(result.files).toContain('public/level.json');
+        expect(result.files).toContain('public/assets/sfx/jump.wav');
+        expect(result.files).toContain('src/main.ts');
+
+        const pkg = await readFile(path.join(target, 'package.json'), 'utf8');
+        expect(pkg).toContain('"@loongbones-engine/template-platformer": "workspace:*"');
+        expect(pkg).toContain('"@loongbones-engine/audio"');
+
+        const level = JSON.parse(await readFile(path.join(target, 'public/level.json'), 'utf8')) as {
+            spawn: { x: number };
+            solids: unknown[];
+        };
+        expect(level.spawn.x).toBeGreaterThan(0);
+        expect(level.solids.length).toBeGreaterThan(0);
+
+        // 音效是二进制，不能被 utf8 往返破坏
+        const wav = await readFile(path.join(target, 'public/assets/sfx/jump.wav'));
+        expect(wav.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    });
+
+    it('默认配置与关卡一起通过校验', async () => {
+        const base = await tempDir();
+        const target = path.join(base, 'pf-ok');
+        await createProject({ target, template: 'platformer' });
+        expect(await validateProject(target)).toEqual({ ok: true, errors: [] });
+    });
+
+    it('关卡写坏时定位到 level.json 的字段', async () => {
+        const base = await tempDir();
+        const target = path.join(base, 'pf-bad');
+        await createProject({ target, template: 'platformer' });
+        await writeFile(
+            path.join(target, 'public/level.json'),
+            JSON.stringify({ spawn: { x: 100, y: 100 }, solids: [{ x: 'oops', y: 0, w: 10, h: 10 }] }),
+            'utf8',
+        );
+        const result = await validateProject(target);
+        expect(result.ok).toBe(false);
+        expect(result.errors.join(' ')).toContain('public/level.json');
+        expect(result.errors.join(' ')).toContain('solids.0.x');
+    });
+
+    it('关卡文件缺失时报出来', async () => {
+        const base = await tempDir();
+        const target = path.join(base, 'pf-missing');
+        await createProject({ target, template: 'platformer' });
+        await rm(path.join(target, 'public/level.json'));
+        const result = await validateProject(target);
+        expect(result.ok).toBe(false);
+        expect(result.errors.join(' ')).toContain('找不到关卡文件');
+    });
+
+    it('未知模板名返回 1', async () => {
+        const base = await tempDir();
+        const target = path.join(base, 'nope-game');
+        const lines: string[] = [];
+        const code = await run(['create', target, '--template', 'nope'], (line) => lines.push(line));
+        expect(code).toBe(1);
+        expect(lines.join('\n')).toContain('--template 只支持');
+    });
+
+    it('命令行 --template platformer 可用', async () => {
+        const base = await tempDir();
+        const target = path.join(base, 'pf-cli');
+        expect(await run(['create', target, '--template', 'platformer'], () => undefined)).toBe(0);
+        expect(await run(['validate', target], () => undefined)).toBe(0);
+    });
+});
+
 describe('run', () => {
     it('--help 打印用法并返回 0', async () => {
         const lines: string[] = [];

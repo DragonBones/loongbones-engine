@@ -1,0 +1,25 @@
+{
+  "name": "__PACKAGE_NAME__",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@loongbones-engine/audio": "__DEP_VERSION__",
+    "@loongbones-engine/config": "__DEP_VERSION__",
+    "@loongbones-engine/contracts": "__DEP_VERSION__",
+    "@loongbones-engine/input": "__DEP_VERSION__",
+    "@loongbones-engine/plugin-sdk": "__DEP_VERSION__",
+    "@loongbones-engine/renderer-pixi": "__DEP_VERSION__",
+    "@loongbones-engine/storage": "__DEP_VERSION__",
+    "@loongbones-engine/template-platformer": "__DEP_VERSION__",
+    "pixi.js": "^8.22.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

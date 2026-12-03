@@ -126,6 +126,40 @@ importers:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
 
+  examples/m13-platformer-cli:
+    dependencies:
+      '@loongbones-engine/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
+      '@loongbones-engine/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/input':
+        specifier: workspace:*
+        version: link:../../packages/input
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      '@loongbones-engine/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      '@loongbones-engine/template-platformer':
+        specifier: workspace:*
+        version: link:../../templates/platformer
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
   examples/m2-smoke:
     dependencies:
       '@loongbones-engine/assets':
@@ -568,6 +602,9 @@ importers:
       '@loongbones-engine/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@loongbones-engine/template-platformer':
+        specifier: workspace:*
+        version: link:../../templates/platformer
       '@loongbones-engine/template-shoot-em-up':
         specifier: workspace:*
         version: link:../../templates/shoot-em-up
