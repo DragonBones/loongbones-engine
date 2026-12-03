@@ -30,6 +30,29 @@ export const platformerSchema = z.object({
         cornerCorrection: z.number().nonnegative(),
         /** 单次扫掠子步上限（像素）。越小越不会穿，代价是循环次数 */
         maxSubStep: z.number().positive(),
+        /**
+         * 可选：用龙骨骨骼动画当角色美术。
+         * 不给就用模板内置的几何体角色。
+         */
+        skin: z
+            .object({
+                skeleton: z.string().min(1),
+                armature: z.string().min(1),
+                atlas: z.string().min(1).optional(),
+                texture: z.string().min(1).optional(),
+                /** 骨骼原始高度（骨骼单位），首帧估算缩放用 */
+                nativeHeight: z.number().positive().optional(),
+                /** 目标高度 = 角色框高 × heightRatio */
+                heightRatio: z.number().positive().optional(),
+                offsetX: z.number().optional(),
+                offsetY: z.number().optional(),
+                idle: z.string().min(1).optional(),
+                run: z.string().min(1).optional(),
+                jump: z.string().min(1).optional(),
+                fall: z.string().min(1).optional(),
+                hurt: z.string().min(1).optional(),
+            })
+            .optional(),
     }),
     camera: z.object({
         /** 跟随插值系数，按 60fps 归一 */

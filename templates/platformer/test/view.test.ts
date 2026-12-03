@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { choosePose } from '../src/view.js';
+import { animationForPose, DEFAULT_SKELETON_ANIMATIONS } from '../src/skeleton.js';
 
 const base = { onGround: true, vx: 0, vy: 0, dying: false, cleared: false };
 
@@ -32,5 +33,34 @@ describe('choosePose', () => {
 
     it('通关时站直（idle），即使还在空中', () => {
         expect(choosePose({ ...base, onGround: false, vy: -100, cleared: true })).toBe('idle');
+    });
+});
+
+describe('animationForPose', () => {
+    it('默认映射到 stand/walk/jump/fall/fail', () => {
+        expect(animationForPose('idle')).toBe('stand');
+        expect(animationForPose('run')).toBe('walk');
+        expect(animationForPose('jump')).toBe('jump');
+        expect(animationForPose('fall')).toBe('fall');
+        expect(animationForPose('hurt')).toBe('fail');
+    });
+
+    it('默认表是完整覆盖，漏一个姿态就会退化成空动画', () => {
+        for (const pose of ['idle', 'run', 'jump', 'fall', 'hurt'] as const) {
+            expect(DEFAULT_SKELETON_ANIMATIONS[pose]).toBeTruthy();
+            expect(animationForPose(pose)).toBe(DEFAULT_SKELETON_ANIMATIONS[pose]);
+        }
+    });
+
+    it('可以整表替换成美术的命名', () => {
+        const custom = {
+            idle: 'Idle_01',
+            run: 'Run',
+            jump: 'Up',
+            fall: 'Down',
+            hurt: 'Dead',
+        };
+        expect(animationForPose('idle', custom)).toBe('Idle_01');
+        expect(animationForPose('hurt', custom)).toBe('Dead');
     });
 });

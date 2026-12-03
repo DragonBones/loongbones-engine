@@ -86,6 +86,31 @@ Celeste / TowerFall 是把这层做到极致的代表（整数像素 + remainder
   "fx": { "particles": true, "maxParticles": 120, "screenShake": 1, "parallax": true } }
 ```
 
+## 用龙骨骨架当角色
+
+内置几何体只是兜底。给 `player.skin` 并在宿主装配 `createDragonBonesModule()`，角色就换成骨骼动画：
+
+```jsonc
+"player": {
+  "jumpSpeed": 430,
+  "skin": {
+    "skeleton": "dragon/Dragon.json",   // 骨骼数据
+    "armature": "Dragon",               // 骨架名
+    "atlas": "dragon/texture.json",     // 贴图集描述（命名不符合 _tex 约定时显式给）
+    "texture": "dragon/texture.png",
+    "nativeHeight": 700                 // 骨骼原始高度，仅首帧估算缩放用
+  }
+}
+```
+
+- **自动贴合**：加载完成后用 stand 帧的包围盒算缩放，把骨架"水平居中 + 脚底对齐"到角色碰撞框（20×36），不需要手工调 scale/offset。个别骨架脚底不在包围盒底部时，用 `offsetX / offsetY` 微调。
+- **姿态映射**：`idle→stand`、`run→walk`、`jump→jump`、`fall→fall`、`hurt→fail`。美术命名不同就在 skin 里写 `idle/run/jump/fall/hurt` 覆盖。
+- **不重置动画**：只有姿态变化才切动画，walk 不会每帧回到第一帧。
+- **降级**：没装 `anim` 模块、资源 404、骨架名写错，都会 `log.warn` 后回退几何体，不会黑屏。
+- 骨骼模式下关掉了"倒地旋转"（由 fail 动画自己演），挤压回弹和受击闪烁仍由外层负责。
+
+`PlayerView` 的外壳（位置/朝向/挤压/闪烁）和美术层（`ArtLayer`）是分开的：贴图序列帧也能按同样方式接进来。
+
 ## 接入
 
 ```ts

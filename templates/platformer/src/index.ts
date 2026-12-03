@@ -1,10 +1,11 @@
 import { Container, Graphics } from 'pixi.js';
-import type { AudioApi, GamePlugin, RenderApi, StorageApi } from '@loongbones-engine/contracts';
+import type { AnimApi, AudioApi, GamePlugin, RenderApi, StorageApi } from '@loongbones-engine/contracts';
 import { createPlatformerConfig, type PlatformerConfig } from './config.js';
 import { SolidGrid, levelBounds, parseLevel, type LevelData, type Solid } from './level.js';
 import { createBody, stepBody, type Body, type ControllerConfig, type TerrainSource } from './controller.js';
 import { FxLayer } from './fx.js';
-import { PlayerView } from './view.js';
+import { SkeletonArt } from './skeleton.js';
+import { PlayerView, type ArtLayer } from './view.js';
 
 export {
     createPlatformerConfig,
@@ -33,7 +34,23 @@ export {
     type TerrainSource,
 } from './controller.js';
 export { FxLayer, type BurstOptions } from './fx.js';
-export { PlayerView, choosePose, type Pose, type PoseInput } from './view.js';
+export {
+    PlayerView,
+    GeometryArt,
+    choosePose,
+    type ArtContext,
+    type ArtLayer,
+    type PlayerViewOptions,
+    type Pose,
+    type PoseInput,
+} from './view.js';
+export {
+    SkeletonArt,
+    animationForPose,
+    DEFAULT_SKELETON_ANIMATIONS,
+    type SkeletonAnimations,
+    type SkeletonSkin,
+} from './skeleton.js';
 
 /** 每 N 个逻辑步广播一次，宿主用来画 HUD */
 export const PLATFORMER_HUD = 'platformer:hud';
@@ -149,6 +166,7 @@ export function createPlatformerPlugin(
     const viewH = options.height;
 
     let unsubscribe: (() => void) | null = null;
+    let playerRef: PlayerView | null = null;
 
     return {
         id: 'platformer',
@@ -288,7 +306,32 @@ export function createPlatformerPlugin(
             const fx = new FxLayer(cfg.fx.maxParticles);
             worldLayer.addChild(fx.container);
 
-            const player = new PlayerView(pw, ph);
+            // 角色美术：配置了 skin 且装了 anim 模块就走龙骨，否则用内置几何体
+            let art: ArtLayer | undefined;
+            const skin = cfg.player.skin;
+            if (skin) {
+                const anim = (ctx.caps as { anim?: AnimApi }).anim;
+                if (!anim) {
+                    ctx.log.warn('[platformer] 配置了 player.skin，但没有装配 anim 模块，角色退回几何体');
+                }
+                else {
+                    const skeleton = new SkeletonArt(anim, skin, pw, ph);
+                    try {
+                        await skeleton.ready;
+                        art = skeleton;
+                        ctx.log.info(`[platformer] 角色使用骨架 ${skin.armature}（${skin.skeleton}）`);
+                    }
+                    catch (error) {
+                        skeleton.destroy();
+                        ctx.log.warn(
+                            `[platformer] 骨架加载失败，角色退回几何体：${(error as Error).message}`,
+                        );
+                    }
+                }
+            }
+
+            const player = new PlayerView(pw, ph, { art, uprightOnHurt: art ? false : undefined });
+            playerRef = player;
             worldLayer.addChild(player.root);
 
             const spawn = { x: level.spawn.x - pw / 2, y: level.spawn.y - ph / 2 };
@@ -594,6 +637,8 @@ export function createPlatformerPlugin(
         dispose(ctx) {
             unsubscribe?.();
             unsubscribe = null;
+            playerRef?.disposeArt();
+            playerRef = null;
             const stage = ctx.caps.render.stage as Container;
             for (const label of ['platformer-world', 'platformer-backdrop']) {
                 for (const child of [...stage.children]) {
