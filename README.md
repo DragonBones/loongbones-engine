@@ -1,5 +1,9 @@
 # loongbones-engine
 
+[![npm](https://img.shields.io/npm/v/@loongbones-engine/engine.svg?label=npm)](https://www.npmjs.com/package/@loongbones-engine/engine)
+[![CI](https://github.com/DragonBones/loongbones-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/DragonBones/loongbones-engine/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 **English** | [简体中文](README.zh-CN.md)
 
 A 2D game engine built around two ideas: **a lean core plus genre templates as plugins**, and **capabilities registered explicitly instead of pulled in by import side effects**. Gameplay lives in config wherever it can; rendering is PixiJS v8, UI is a first-party FairyGUI adapter (`ui-fairygui`). Every dependency comes from npm — no forked upstreams.

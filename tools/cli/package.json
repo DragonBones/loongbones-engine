@@ -37,5 +37,14 @@
   "license": "MIT",
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DragonBones/loongbones-engine.git",
+    "directory": "tools/cli"
+  },
+  "homepage": "https://github.com/DragonBones/loongbones-engine/tree/master/tools/cli#readme",
+  "bugs": {
+    "url": "https://github.com/DragonBones/loongbones-engine/issues"
   }
 }

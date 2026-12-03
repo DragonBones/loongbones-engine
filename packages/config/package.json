@@ -31,5 +31,14 @@
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DragonBones/loongbones-engine.git",
+    "directory": "packages/config"
+  },
+  "homepage": "https://github.com/DragonBones/loongbones-engine/tree/master/packages/config#readme",
+  "bugs": {
+    "url": "https://github.com/DragonBones/loongbones-engine/issues"
   }
 }

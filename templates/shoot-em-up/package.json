@@ -38,5 +38,14 @@
   ],
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DragonBones/loongbones-engine.git",
+    "directory": "templates/shoot-em-up"
+  },
+  "homepage": "https://github.com/DragonBones/loongbones-engine/tree/master/templates/shoot-em-up#readme",
+  "bugs": {
+    "url": "https://github.com/DragonBones/loongbones-engine/issues"
   }
 }

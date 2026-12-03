@@ -1,5 +1,9 @@
 # loongbones-engine
 
+[![npm](https://img.shields.io/npm/v/@loongbones-engine/engine.svg?label=npm)](https://www.npmjs.com/package/@loongbones-engine/engine)
+[![CI](https://github.com/DragonBones/loongbones-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/DragonBones/loongbones-engine/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 [English](README.md) | **简体中文**
 
 2D 游戏引擎：**基础引擎 + 品类模板插件**。玩法尽量走配置，能力通过显式注册拼装，不靠 import 副作用。
