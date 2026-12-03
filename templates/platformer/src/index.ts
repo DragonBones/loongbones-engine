@@ -1,6 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import type { AnimApi, AudioApi, GamePlugin, RenderApi, StorageApi } from '@loongbones-engine/contracts';
 import { createDebugDraw, type DebugDraw } from '@loongbones-engine/renderer-pixi';
+import { createCamera2D } from '@loongbones-engine/core';
 import { createPlatformerConfig, type PlatformerConfig } from './config.js';
 import { SolidGrid, levelBounds, parseLevel, type LevelData, type Solid } from './level.js';
 import { createBody, stepBody, type Body, type ControllerConfig, type TerrainSource } from './controller.js';
@@ -354,11 +355,17 @@ export function createPlatformerPlugin(
             let timeMs = 0;
             let frame = 0;
             let dyingMs = 0;
-            let shake = 0;
             let goalPulse = 0;
             let best = storage?.get<number>(BEST_KEY) ?? 0;
-            let camX = clamp(spawn.x - viewW / 2, bounds.x, Math.max(bounds.x, bounds.x + bounds.w - viewW));
-            let camY = clamp(spawn.y - viewH / 2, bounds.y, Math.max(bounds.y, bounds.y + bounds.h - viewH));
+            const camera = createCamera2D({
+                viewW,
+                viewH,
+                bounds,
+                lerp: cfg.camera.lerp,
+                deadzoneX: cfg.camera.deadzoneX,
+                deadzoneY: cfg.camera.deadzoneY,
+            });
+            camera.snapTo(spawn.x + pw / 2, spawn.y + ph / 2);
 
             const emitHud = (): void => {
                 const span = level.goal.x - level.spawn.x;
@@ -397,7 +404,7 @@ export function createPlatformerPlugin(
                     lifeMs: 560,
                     color: 0xffffff,
                 });
-                shake = Math.min(1.5, shake + 0.9);
+                camera.kick(0.9);
                 sfx('hurt');
             };
 
@@ -420,9 +427,10 @@ export function createPlatformerPlugin(
                 timeMs = 0;
                 frame = 0;
                 dyingMs = 0;
-                shake = 0;
                 goalPulse = 0;
                 respawn();
+                camera.reset();
+                camera.snapTo(spawn.x + pw / 2, spawn.y + ph / 2);
                 for (const c of coinViews) {
                     c.taken = false;
                     c.g.visible = true;
@@ -455,43 +463,18 @@ export function createPlatformerPlugin(
                 const px = facing < 0 ? body.x + body.w : body.x;
                 player.root.position.set(px, body.y);
 
-                const shakeX = (Math.random() - 0.5) * 8 * shake;
-                const shakeY = (Math.random() - 0.5) * 6 * shake;
-                worldLayer.position.set(-Math.round(camX + shakeX), -Math.round(camY + shakeY));
+                const camOffset = camera.offset();
+                worldLayer.position.set(-camOffset.x, -camOffset.y);
 
                 if (cfg.fx.parallax) {
-                    backdrop.position.set(-Math.round(camX * 0.22), 0);
+                    backdrop.position.set(-Math.round(camera.x * 0.22), 0);
                 }
 
                 goalG.alpha = status === 'cleared' ? 0.55 + goalPulse * 0.45 : 1;
             };
 
             const updateCamera = (): void => {
-                const cx = body.x + body.w / 2;
-                let desiredX = camX + viewW / 2;
-                const dx = cx - desiredX;
-                if (Math.abs(dx) > cfg.camera.deadzoneX) {
-                    desiredX = cx - Math.sign(dx) * cfg.camera.deadzoneX;
-                }
-                const targetX = clamp(
-                    desiredX - viewW / 2,
-                    bounds.x,
-                    Math.max(bounds.x, bounds.x + bounds.w - viewW),
-                );
-                camX += (targetX - camX) * cfg.camera.lerp;
-
-                const cy = body.y + body.h / 2;
-                let desiredY = camY + viewH / 2;
-                const dy = cy - desiredY;
-                if (Math.abs(dy) > cfg.camera.deadzoneY) {
-                    desiredY = cy - Math.sign(dy) * cfg.camera.deadzoneY;
-                }
-                const targetY = clamp(
-                    desiredY - viewH / 2,
-                    bounds.y,
-                    Math.max(bounds.y, bounds.y + bounds.h - viewH),
-                );
-                camY += (targetY - camY) * cfg.camera.lerp;
+                camera.follow(body.x + body.w / 2, body.y + body.h / 2);
             };
 
             const emitEventsFx = (events: {
@@ -506,14 +489,14 @@ export function createPlatformerPlugin(
                     sfx('jump');
                     player.stretch(0.5);
                     fx.dust(feetX, feetY, 5);
-                    shake = Math.min(1.5, shake + cfg.fx.screenShake * 0.14);
+                    camera.kick(cfg.fx.screenShake * 0.14);
                 }
                 if (events.landed) {
                     const k = clamp(fallSpeed / cfg.player.maxFallSpeed, 0, 1);
                     sfx('land');
                     player.impact(0.35 + k * 0.5);
                     fx.dust(feetX, feetY, 4 + Math.round(k * 5));
-                    shake = Math.min(1.5, shake + cfg.fx.screenShake * (0.12 + k * 0.3));
+                    camera.kick(cfg.fx.screenShake * (0.12 + k * 0.3));
                 }
                 if (events.hitWall) {
                     fx.dust(body.x + (body.vx >= 0 ? body.w : 0), body.y + body.h * 0.6, 3);
@@ -564,6 +547,10 @@ export function createPlatformerPlugin(
                     body.vy * 0.05,
                     { color: 0xff6b6b, width: 2 },
                 );
+
+                // 相机死区：violet 虚线框，跟随玩家移动
+                const dz = camera.deadzone();
+                dbg.dashedRect(dz.x, dz.y, dz.w, dz.h, { color: 0xa78bfa, alpha: 0.6 });
 
                 dbg.setLines([
                     `pos  ${body.x.toFixed(0)} / ${body.y.toFixed(0)}`,
@@ -681,8 +668,7 @@ export function createPlatformerPlugin(
                 });
                 fx.update(dtMs);
 
-                shake *= 1 - Math.min(1, dtMs / 1000 * 9);
-                if (shake < 0.02) shake = 0;
+                camera.update(dtMs);
                 if (status === 'cleared') goalPulse = Math.max(0, goalPulse - dtMs / 700);
 
                 syncViews();

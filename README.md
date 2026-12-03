@@ -28,7 +28,7 @@ templates/shoot-em-up（品类模板：玩法全部通过 PluginContext 拿能�
 | 包 | 作用 |
 | --- | --- |
 | `@loongbones-engine/contracts` | 能力接口、实体/系统、插件与游戏外壳的类型 |
-| `@loongbones-engine/core` | 固定步长循环、场景栈、tag+system 世界、事件、对象池、随机源、错误边界 |
+| `@loongbones-engine/core` | 固定步长循环、场景栈、tag+system 世界、事件、对象池、随机源、错误边界；2D 跟随相机（死区/插值/边界/震屏） |
 | `@loongbones-engine/renderer-pixi` | PixiJS v8 渲染器封装，固定设计分辨率与缩放；含 `createDebugDraw` 调试层（碰撞盒/矢量/数值面板） |
 | `@loongbones-engine/input` | 动作式键鼠输入，`justPressed` 按逻辑步对齐 |
 | `@loongbones-engine/config` | zod 校验、默认值深合并、版本迁移 |
