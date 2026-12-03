@@ -42,6 +42,22 @@ export const platformerSchema = z.object({
         /** 关卡 JSON 地址，相对页面根目录 */
         url: z.string().min(1),
     }),
+    fx: z.object({
+        /** 粒子总开关 */
+        particles: z.boolean(),
+        /** 粒子池上限，超过就丢弃新粒子 */
+        maxParticles: z.number().int().positive(),
+        /** 震屏强度倍率，0 关闭 */
+        screenShake: z.number().min(0).max(2),
+        /** 视差背景（星空 + 山脊），纯代码绘制 */
+        parallax: z.boolean(),
+    }),
+    audio: z.object({
+        enabled: z.boolean(),
+        /** 音效目录，末尾要带斜杠 */
+        baseUrl: z.string(),
+        volume: z.number().min(0).max(1),
+    }),
 });
 
 export type PlatformerConfig = z.infer<typeof platformerSchema>;
@@ -70,6 +86,17 @@ export const platformerDefaults: Partial<PlatformerConfig> = {
     },
     level: {
         url: 'level.json',
+    },
+    fx: {
+        particles: true,
+        maxParticles: 120,
+        screenShake: 1,
+        parallax: true,
+    },
+    audio: {
+        enabled: true,
+        baseUrl: '/assets/sfx/',
+        volume: 0.7,
     },
 };
 

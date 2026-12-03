@@ -54,6 +54,38 @@ Celeste / TowerFall 是把这层做到极致的代表（整数像素 + remainder
 - `bounds` 用于相机 clamp；不给就取所有矩形的包围盒
 - `killY` 以下算摔死；不给就取 `bounds` 底部 + 120
 
+## 表现层
+
+角色的运动是手感，表现是反馈。这一层全部可选，缺模块时自动降级（没有 `audio` 就静音，不报错）。
+
+**角色姿态**（`view.ts`，纯代码绘制，无美术资源）：
+
+| 姿态 | 触发 | 动作 |
+|---|---|---|
+| `idle` | 地面静止 | 呼吸浮动 |
+| `run` | 地面速度 > 40px/s | 腿交替摆动，手臂反相，身体轻微上下 |
+| `jump` | 离地且上升 | 收腿、双臂上举 |
+| `fall` | 离地下落 | 手脚张开 |
+| `hurt` | 死亡演出 | 倒地旋转 + 闪烁 |
+
+姿态切换有 14/s 的插值，不会硬切；落地按冲击速度压扁（`impact`），起跳拉长（`stretch`），由 `SQUASH_RECOVER` 自动回弹。
+
+**粒子**（`fx.ts`）：一个 Graphics 重绘全部粒子，池上限 `fx.maxParticles`。起跳/落地/撞墙的尘土、金币爆星、死亡飞散、通关礼花都走它。
+
+**死亡演出**：碰到尖刺或掉出 `killY` 后不是立刻扣命，而是先倒地 520ms（`DEATH_MS`）、飞散粒子、震屏，然后才复活或 `dead`。这段时间输入被冻结。
+
+**相机**：死区 + lerp + 关卡边界 clamp；落地/受击按冲击强度叠震屏，8 帧内衰减完。
+
+**背景**：`fx.parallax` 打开时绘制星空 + 两排山丘剪影，横向按 0.22 倍相机位移滚动（竖向固定，避免和地面之间露缝）。
+
+**音效**：`assets/sfx/*.wav` 由 `tools/make-sfx.mjs` 用公式合成（无版权问题、可重跑）。文件名固定：`jump / land / coin / hurt / win / pause`，插件按 `audio.baseUrl` 拼 URL，音量取 `audio.volume`。
+
+```json
+// game.config.json
+{ "audio": { "enabled": true, "baseUrl": "/assets/sfx/", "volume": 0.65 },
+  "fx": { "particles": true, "maxParticles": 120, "screenShake": 1, "parallax": true } }
+```
+
 ## 接入
 
 ```ts
@@ -74,5 +106,5 @@ game.ctx.events.on(PLATFORMER_HUD, (state) => { /* 画 HUD */ });
 ## 已知边界
 
 - 第一版只有矩形/单向/移动平台三样地形，**没有斜坡、梯子、可推箱**
-- 角色是几何图形，贴图与龙骨动画的接入点在 `index.ts` 的 `playerG` 与动画事件（`StepEvents.jumped / landed / hitWall`）
+- 角色是代码绘制的分部件图形；要换成贴图序列帧或龙骨骨骼动画，替换点是 `PlayerView` 的 `art` 容器，外层的位移/翻转/挤压/粒子/震屏都不用动
 - 需要真实物理交互（堆叠、可破坏物）时，适合另立 `dynamics` 能力，而不是把角色控制器换成刚体

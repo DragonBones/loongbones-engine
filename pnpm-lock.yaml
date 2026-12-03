@@ -94,6 +94,9 @@ importers:
 
   examples/m12-platformer:
     dependencies:
+      '@loongbones-engine/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
       '@loongbones-engine/config':
         specifier: workspace:*
         version: link:../../packages/config

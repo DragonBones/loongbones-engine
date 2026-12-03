@@ -1,8 +1,10 @@
 import { Container, Graphics } from 'pixi.js';
-import type { GamePlugin, RenderApi, StorageApi } from '@loongbones-engine/contracts';
+import type { AudioApi, GamePlugin, RenderApi, StorageApi } from '@loongbones-engine/contracts';
 import { createPlatformerConfig, type PlatformerConfig } from './config.js';
 import { SolidGrid, levelBounds, parseLevel, type LevelData, type Solid } from './level.js';
 import { createBody, stepBody, type Body, type ControllerConfig, type TerrainSource } from './controller.js';
+import { FxLayer } from './fx.js';
+import { PlayerView } from './view.js';
 
 export {
     createPlatformerConfig,
@@ -30,6 +32,8 @@ export {
     type StepEvents,
     type TerrainSource,
 } from './controller.js';
+export { FxLayer, type BurstOptions } from './fx.js';
+export { PlayerView, choosePose, type Pose, type PoseInput } from './view.js';
 
 /** 每 N 个逻辑步广播一次，宿主用来画 HUD */
 export const PLATFORMER_HUD = 'platformer:hud';
@@ -61,12 +65,15 @@ const COLORS = {
     hazard: 0xc4453c,
     coin: 0xffd166,
     goal: 0x7ee787,
-    player: 0x6cc7ff,
-    eye: 0x0b0d12,
 };
 
 const COIN_RADIUS = 7;
 const BEST_KEY = 'best';
+/** 死亡演出时长：这段时间角色倒地、粒子飞散，然后才扣命 */
+const DEATH_MS = 520;
+
+/** 音效清单，文件名与 `assets/sfx/*.wav` 对应 */
+type SfxName = 'jump' | 'land' | 'coin' | 'hurt' | 'win' | 'pause';
 
 async function loadLevel(url: string): Promise<LevelData> {
     const response = await fetch(url);
@@ -85,11 +92,55 @@ const overlaps = (
 const clamp = (v: number, min: number, max: number): number =>
     max < min ? min : Math.min(max, Math.max(min, v));
 
+/** 视差背景：星空 + 两层山脊，纯粹是代码画的，不含资源 */
+function createBackdrop(level: LevelData, parallax: boolean): Container {
+    const layer = new Container();
+    layer.label = 'platformer-backdrop';
+    if (!parallax) return layer;
+
+    const spanW = 3400;
+
+    const stars = new Graphics();
+    for (let i = 0; i < 150; i += 1) {
+        const x = Math.random() * spanW;
+        const y = Math.random() * 380;
+        const r = 0.6 + Math.random() * 1.3;
+        stars.circle(x, y, r).fill({ color: 0x92a1c2, alpha: 0.25 + Math.random() * 0.4 });
+    }
+    layer.addChild(stars);
+
+    // 远山剪影：两排矩形山丘，固定屏幕高度，不跟摄像机上下浮动
+    const far = new Graphics();
+    for (let i = 0; i < 16; i += 1) {
+        const w = 160 + ((i * 97) % 140);
+        const h = 70 + ((i * 53) % 90);
+        far.rect(i * 220 - 30, 330 - h, w, h).fill({ color: 0x151d2a, alpha: 0.85 });
+    }
+    layer.addChild(far);
+
+    const near = new Graphics();
+    for (let i = 0; i < 20; i += 1) {
+        const w = 120 + ((i * 71) % 120);
+        const h = 40 + ((i * 37) % 70);
+        near.rect(i * 180 - 20, 400 - h, w, h).fill({ color: 0x1b2536, alpha: 0.92 });
+    }
+    layer.addChild(near);
+
+    // 地平线雾带，压住剪影底部，避免和世界地面之间出现硬切线
+    const haze = new Graphics();
+    haze.rect(0, 340, spanW, 120).fill({ color: 0x0e1420, alpha: 0.55 });
+    layer.addChild(haze);
+
+    void level;
+    return layer;
+}
+
 /**
  * 横版平台模板。
  *
  * 角色的运动完全由 `controller` 自己积分（重力、加速、扫掠），不交给物理求解器；
  * 地形三样：矩形、单向平台、移动平台。关卡数据是 JSON，换关只改数据。
+ * 表现层（角色姿态、粒子、震屏、音效）全部可选，缺 `audio` 能力时静音降级。
  */
 export function createPlatformerPlugin(
     options: PlatformerOptions,
@@ -110,8 +161,17 @@ export function createPlatformerPlugin(
             const ph = cfg.player.height;
 
             const storage = (ctx.caps as { storage?: StorageApi }).storage;
+            const audio = (ctx.caps as { audio?: AudioApi }).audio;
+
+            const sfx = (name: SfxName): void => {
+                if (!cfg.audio.enabled || !audio) return;
+                audio.play(`${cfg.audio.baseUrl}${name}.wav`, { volume: cfg.audio.volume });
+            };
 
             const stage = ctx.caps.render.stage as Container;
+            const backdrop = createBackdrop(level, cfg.fx.parallax);
+            stage.addChild(backdrop);
+
             const worldLayer = new Container();
             worldLayer.label = 'platformer-world';
             stage.addChild(worldLayer);
@@ -125,6 +185,10 @@ export function createPlatformerPlugin(
                         ? { color: COLORS.oneWay, alpha: 0.55 }
                         : { color: COLORS.solid },
                 );
+                if (!s.oneWay && s.h <= 40) {
+                    // 平台顶面加一条亮边，读起来有厚度
+                    solidsG.rect(s.x, s.y, s.w, 3).fill({ color: 0x55688a, alpha: 0.9 });
+                }
             }
             worldLayer.addChild(solidsG);
 
@@ -141,7 +205,8 @@ export function createPlatformerPlugin(
             }
             const movers: Mover[] = (level.moving ?? []).map((m) => {
                 const g = new Graphics();
-                g.rect(0, 0, m.w, m.h).fill({ color: COLORS.solid, alpha: 0.9 });
+                g.rect(0, 0, m.w, m.h).fill({ color: 0x465a78, alpha: 0.95 });
+                g.rect(0, 0, m.w, 3).fill({ color: 0x6a80a6, alpha: 0.95 });
                 g.position.set(m.x, m.y);
                 worldLayer.addChild(g);
                 const rect: Solid = { x: m.x, y: m.y, w: m.w, h: m.h, oneWay: m.oneWay };
@@ -171,14 +236,23 @@ export function createPlatformerPlugin(
             // ---- 危险区 / 金币 / 终点 ----
             const hazardsG = new Graphics();
             for (const hz of level.hazards ?? []) {
-                hazardsG.rect(hz.x, hz.y, hz.w, hz.h).fill({ color: COLORS.hazard, alpha: 0.7 });
+                // 尖刺：一排小三角
+                const teeth = Math.max(2, Math.floor(hz.w / 14));
+                const tw = hz.w / teeth;
+                hazardsG.moveTo(hz.x, hz.y + hz.h);
+                for (let i = 0; i < teeth; i += 1) {
+                    hazardsG.lineTo(hz.x + tw * i + tw / 2, hz.y);
+                    hazardsG.lineTo(hz.x + tw * (i + 1), hz.y + hz.h);
+                }
+                hazardsG.closePath();
+                hazardsG.fill({ color: COLORS.hazard, alpha: 0.85 });
             }
             worldLayer.addChild(hazardsG);
 
             const goalG = new Graphics();
             goalG.rect(level.goal.x, level.goal.y, level.goal.w, level.goal.h).fill({
                 color: COLORS.goal,
-                alpha: 0.45,
+                alpha: 0.3,
             });
             goalG.rect(
                 level.goal.x + level.goal.w / 2 - 1,
@@ -190,27 +264,32 @@ export function createPlatformerPlugin(
 
             interface Coin {
                 rect: { x: number; y: number; w: number; h: number };
+                x: number;
+                y: number;
                 g: Graphics;
                 taken: boolean;
             }
-            const coinsViews: Coin[] = (level.coins ?? []).map((c) => {
+            const coinViews: Coin[] = (level.coins ?? []).map((c) => {
                 const g = new Graphics();
-                g.circle(0, 0, COIN_RADIUS).fill({ color: COLORS.coin });
+                g.circle(0, 0, COIN_RADIUS).fill({ color: COLORS.coin, alpha: 0.95 });
+                g.circle(-2, -2, 2).fill({ color: 0xfff3c4, alpha: 0.9 });
                 g.position.set(c.x, c.y);
                 worldLayer.addChild(g);
                 return {
                     rect: { x: c.x - COIN_RADIUS, y: c.y - COIN_RADIUS, w: COIN_RADIUS * 2, h: COIN_RADIUS * 2 },
+                    x: c.x,
+                    y: c.y,
                     g,
                     taken: false,
                 };
             });
 
-            // ---- 玩家 ----
-            const playerG = new Graphics();
-            playerG.rect(0, 0, pw, ph).fill({ color: COLORS.player });
-            playerG.rect(pw - 7, 8, 4, 4).fill({ color: COLORS.eye });
-            playerG.rect(pw - 7, 22, 4, 4).fill({ color: COLORS.eye });
-            worldLayer.addChild(playerG);
+            // ---- 表现层 ----
+            const fx = new FxLayer(cfg.fx.maxParticles);
+            worldLayer.addChild(fx.container);
+
+            const player = new PlayerView(pw, ph);
+            worldLayer.addChild(player.root);
 
             const spawn = { x: level.spawn.x - pw / 2, y: level.spawn.y - ph / 2 };
             const body: Body = createBody(spawn.x, spawn.y, pw, ph);
@@ -223,6 +302,9 @@ export function createPlatformerPlugin(
             let coins = 0;
             let timeMs = 0;
             let frame = 0;
+            let dyingMs = 0;
+            let shake = 0;
+            let goalPulse = 0;
             let best = storage?.get<number>(BEST_KEY) ?? 0;
             let camX = clamp(spawn.x - viewW / 2, bounds.x, Math.max(bounds.x, bounds.x + bounds.w - viewW));
             let camY = clamp(spawn.y - viewH / 2, bounds.y, Math.max(bounds.y, bounds.y + bounds.h - viewH));
@@ -249,10 +331,27 @@ export function createPlatformerPlugin(
                 body.coyoteMs = 0;
                 body.jumpBufferMs = 0;
                 body.standingOn = null;
+                player.revive();
             };
 
-            const die = (): void => {
-                if (status !== 'playing') return;
+            /** 死亡演出开始：先倒地，DEATH_MS 后才真正扣命 */
+            const startDeath = (): void => {
+                if (status !== 'playing' || dyingMs > 0) return;
+                dyingMs = DEATH_MS;
+                player.hurt(DEATH_MS);
+                fx.burst(body.x + body.w / 2, body.y + body.h / 2, 16, {
+                    speed: 220,
+                    gravity: 320,
+                    size: 2.6,
+                    lifeMs: 560,
+                    color: 0xffffff,
+                });
+                shake = Math.min(1.5, shake + 0.9);
+                sfx('hurt');
+            };
+
+            const finishDeath = (): void => {
+                dyingMs = 0;
                 lives -= 1;
                 if (lives <= 0) {
                     status = 'dead';
@@ -269,11 +368,15 @@ export function createPlatformerPlugin(
                 coins = 0;
                 timeMs = 0;
                 frame = 0;
+                dyingMs = 0;
+                shake = 0;
+                goalPulse = 0;
                 respawn();
-                for (const c of coinsViews) {
+                for (const c of coinViews) {
                     c.taken = false;
                     c.g.visible = true;
                 }
+                fx.clear();
                 emitHud();
             };
 
@@ -297,21 +400,19 @@ export function createPlatformerPlugin(
             };
 
             const syncViews = (): void => {
-                if (body.vx < -20) {
-                    playerG.scale.x = -1;
-                    playerG.position.set(body.x + body.w, body.y);
+                const facing = player.facing;
+                const px = facing < 0 ? body.x + body.w : body.x;
+                player.root.position.set(px, body.y);
+
+                const shakeX = (Math.random() - 0.5) * 8 * shake;
+                const shakeY = (Math.random() - 0.5) * 6 * shake;
+                worldLayer.position.set(-Math.round(camX + shakeX), -Math.round(camY + shakeY));
+
+                if (cfg.fx.parallax) {
+                    backdrop.position.set(-Math.round(camX * 0.22), 0);
                 }
-                else if (body.vx > 20) {
-                    playerG.scale.x = 1;
-                    playerG.position.set(body.x, body.y);
-                }
-                else {
-                    playerG.position.set(
-                        playerG.scale.x < 0 ? body.x + body.w : body.x,
-                        body.y,
-                    );
-                }
-                worldLayer.position.set(-Math.round(camX), -Math.round(camY));
+
+                goalG.alpha = status === 'cleared' ? 0.55 + goalPulse * 0.45 : 1;
             };
 
             const updateCamera = (): void => {
@@ -342,60 +443,146 @@ export function createPlatformerPlugin(
                 camY += (targetY - camY) * cfg.camera.lerp;
             };
 
+            const emitEventsFx = (events: {
+                jumped: boolean;
+                landed: boolean;
+                hitWall: boolean;
+                hitCeiling: boolean;
+            }, fallSpeed: number): void => {
+                const feetX = body.x + body.w / 2;
+                const feetY = body.y + body.h;
+                if (events.jumped) {
+                    sfx('jump');
+                    player.stretch(0.5);
+                    fx.dust(feetX, feetY, 5);
+                    shake = Math.min(1.5, shake + cfg.fx.screenShake * 0.14);
+                }
+                if (events.landed) {
+                    const k = clamp(fallSpeed / cfg.player.maxFallSpeed, 0, 1);
+                    sfx('land');
+                    player.impact(0.35 + k * 0.5);
+                    fx.dust(feetX, feetY, 4 + Math.round(k * 5));
+                    shake = Math.min(1.5, shake + cfg.fx.screenShake * (0.12 + k * 0.3));
+                }
+                if (events.hitWall) {
+                    fx.dust(body.x + (body.vx >= 0 ? body.w : 0), body.y + body.h * 0.6, 3);
+                }
+                if (events.hitCeiling) {
+                    player.impact(0.3);
+                    fx.dust(feetX, body.y - 2, 3);
+                }
+            };
+
             const step = (dtMs: number): void => {
                 if (ctx.input.justPressed('restart')) reset();
-                if (ctx.input.justPressed('pause') && status !== 'dead' && status !== 'cleared') {
+
+                if (
+                    ctx.input.justPressed('pause') &&
+                    (status === 'playing' || status === 'paused') &&
+                    dyingMs <= 0
+                ) {
                     status = status === 'paused' ? 'playing' : 'paused';
+                    sfx('pause');
                     emitHud();
                 }
-                if (status !== 'playing') {
+
+                if (status === 'paused') {
+                    worldLayer.alpha = 0.72;
                     syncViews();
                     return;
                 }
+                worldLayer.alpha = 1;
 
-                timeMs += dtMs;
-                frame += 1;
+                if (status === 'playing') {
+                    timeMs += dtMs;
+                    frame += 1;
+                    updateMovers();
 
-                updateMovers();
+                    if (dyingMs > 0) {
+                        dyingMs -= dtMs;
+                        if (dyingMs <= 0) finishDeath();
+                    }
+                    else {
+                        const axis = ctx.input.axis('move');
+                        const fallSpeed = body.vy;
+                        const events = stepBody(
+                            body,
+                            {
+                                axisX: Math.abs(axis.x) > 0.2 ? Math.sign(axis.x) : 0,
+                                jumpPressed: ctx.input.justPressed('jump'),
+                                jumpHeld: ctx.input.isDown('jump'),
+                            },
+                            dtMs,
+                            terrain,
+                            ctrl,
+                        );
+                        emitEventsFx(events, fallSpeed);
 
-                const axis = ctx.input.axis('move');
-                const input = {
-                    axisX: Math.abs(axis.x) > 0.2 ? Math.sign(axis.x) : 0,
-                    jumpPressed: ctx.input.justPressed('jump'),
-                    jumpHeld: ctx.input.isDown('jump'),
-                };
-                stepBody(body, input, dtMs, terrain, ctrl);
+                        if (body.y > killY) {
+                            startDeath();
+                        }
+                        else {
+                            for (const hz of level.hazards ?? []) {
+                                if (overlaps(body.x, body.y, body.w, body.h, hz)) {
+                                    startDeath();
+                                    break;
+                                }
+                            }
+                        }
 
-                if (body.y > killY) {
-                    die();
-                }
-                else {
-                    for (const hz of level.hazards ?? []) {
-                        if (overlaps(body.x, body.y, body.w, body.h, hz)) {
-                            die();
-                            break;
+                        for (const c of coinViews) {
+                            if (!c.taken && overlaps(body.x, body.y, body.w, body.h, c.rect)) {
+                                c.taken = true;
+                                c.g.visible = false;
+                                coins += 1;
+                                sfx('coin');
+                                fx.burst(c.x, c.y, 9, {
+                                    speed: 150,
+                                    gravity: 180,
+                                    size: 2,
+                                    lifeMs: 420,
+                                    color: COLORS.coin,
+                                });
+                            }
+                        }
+
+                        if (status === 'playing' && overlaps(body.x, body.y, body.w, body.h, level.goal)) {
+                            status = 'cleared';
+                            goalPulse = 1;
+                            sfx('win');
+                            fx.burst(
+                                level.goal.x + level.goal.w / 2,
+                                level.goal.y + level.goal.h / 2,
+                                24,
+                                { speed: 260, gravity: 120, size: 2.6, lifeMs: 900, color: COLORS.goal },
+                            );
+                            if (coins > best) {
+                                best = coins;
+                                storage?.set(BEST_KEY, best);
+                            }
+                            emitHud();
                         }
                     }
+
+                    updateCamera();
                 }
 
-                for (const c of coinsViews) {
-                    if (!c.taken && overlaps(body.x, body.y, body.w, body.h, c.rect)) {
-                        c.taken = true;
-                        c.g.visible = false;
-                        coins += 1;
-                    }
-                }
+                // 表现层：所有状态都推进，暂停已提前返回
+                if (body.vx < -20) player.setFacing(-1);
+                else if (body.vx > 20) player.setFacing(1);
+                player.update(dtMs, {
+                    onGround: body.onGround,
+                    vx: body.vx,
+                    vy: body.vy,
+                    dying: dyingMs > 0 || status === 'dead',
+                    cleared: status === 'cleared',
+                });
+                fx.update(dtMs);
 
-                if (status === 'playing' && overlaps(body.x, body.y, body.w, body.h, level.goal)) {
-                    status = 'cleared';
-                    if (coins > best) {
-                        best = coins;
-                        storage?.set(BEST_KEY, best);
-                    }
-                    emitHud();
-                }
+                shake *= 1 - Math.min(1, dtMs / 1000 * 9);
+                if (shake < 0.02) shake = 0;
+                if (status === 'cleared') goalPulse = Math.max(0, goalPulse - dtMs / 700);
 
-                updateCamera();
                 syncViews();
                 if (frame % 6 === 0) emitHud();
             };
@@ -408,11 +595,12 @@ export function createPlatformerPlugin(
             unsubscribe?.();
             unsubscribe = null;
             const stage = ctx.caps.render.stage as Container;
-            for (const child of stage.children) {
-                if (child.label === 'platformer-world') {
-                    stage.removeChild(child);
-                    child.destroy({ children: true });
-                    break;
+            for (const label of ['platformer-world', 'platformer-backdrop']) {
+                for (const child of [...stage.children]) {
+                    if (child.label === label) {
+                        stage.removeChild(child);
+                        child.destroy({ children: true });
+                    }
                 }
             }
         },
