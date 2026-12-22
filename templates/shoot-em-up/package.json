@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/template-shoot-em-up",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Vertical shoot-em-up gameplay template: player, bullets, waves, collisions",
   "type": "module",
   "main": "./dist/index.js",

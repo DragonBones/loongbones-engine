@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/figure",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Part-assembled characters: slot/variant tree, color slots, poses. Renderer-agnostic",
   "type": "module",
   "main": "./dist/index.js",

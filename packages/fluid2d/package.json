@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/fluid2d",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "LiquidFun particle fluid (water / oil / gel) with a world wrapper in design pixels",
   "type": "module",
   "main": "./dist/index.js",

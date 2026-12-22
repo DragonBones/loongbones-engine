@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/fsm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Generic hierarchical state machine: JSON spec, guard/action registry, observable transitions",
   "type": "module",
   "main": "./dist/index.js",

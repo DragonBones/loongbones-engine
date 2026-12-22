@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/engine",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Meta package: core loop, renderer, input, config, assets and the plugin assembler in one import",
   "type": "module",
   "main": "./dist/index.js",

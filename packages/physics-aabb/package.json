@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/physics-aabb",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Uniform-grid broadphase with circle/box queries, zero external physics deps",
   "type": "module",
   "main": "./dist/index.js",

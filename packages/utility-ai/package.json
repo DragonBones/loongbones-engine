@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/utility-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Meters with time decay plus a utility scorer: needs, interest growth, proximity bonus, threshold and cooldown",
   "type": "module",
   "main": "./dist/index.js",

@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/contracts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Capability contracts shared by loongbones-engine modules and game plugins",
   "type": "module",
   "main": "./dist/index.js",

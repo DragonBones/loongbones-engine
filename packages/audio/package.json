@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/audio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "WebAudio based sound module: buffer cache, master volume, fire-and-forget handles",
   "type": "module",
   "main": "./dist/index.js",

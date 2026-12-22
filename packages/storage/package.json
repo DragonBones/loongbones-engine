@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/storage",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Namespaced JSON save storage with memory fallback",
   "type": "module",
   "main": "./dist/index.js",

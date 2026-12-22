@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/renderer-pixi",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "PixiJS v8 renderer adapter: application, design resolution, display factory",
   "type": "module",
   "main": "./dist/index.js",

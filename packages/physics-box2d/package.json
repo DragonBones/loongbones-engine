@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/physics-box2d",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Box2D-backed broadphase: same PhysicsApi contract as physics-aabb, real rigid bodies when needed",
   "type": "module",
   "main": "./dist/index.js",

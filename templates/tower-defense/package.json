@@ -1,6 +1,6 @@
 {
   "name": "@loongbones-engine/template-tower-defense",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Tower-defense template: baked path walking, target selection, damage pipeline, wave director, build slots, Y-sorted stage layers",
   "type": "module",
   "main": "./dist/index.js",
