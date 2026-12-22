@@ -3,6 +3,8 @@ import type { Module, UiApi, UiLayerRef } from '@loongbones-engine/contracts';
 import { GRoot } from './GRoot.js';
 import { GComponent } from './GComponent.js';
 import { UIPackage } from './UIPackage.js';
+import { buildUi } from './json/builder.js';
+import type { UiPackageSpec } from './json/types.js';
 
 export interface FairyGuiModuleOptions {
     /** 设计分辨率，GRoot 的虚拟屏幕尺寸 */
@@ -34,8 +36,10 @@ export function createFairyGuiModule(options: FairyGuiModuleOptions): Module<'ui
             const existing = GRoot.inst;
             const root = existing.attached ? new GRoot() : existing;
             groot = root;
+            // UI 要待在相机之外：优先挂覆盖层（world 之后、不受平移影响），
+            // 老渲染器没有 overlay 时才退回 stage（相机静止的游戏对外表现一致）
             root.attach({
-                stage: render.stage as Container,
+                stage: (render.overlay ?? render.stage) as Container,
                 screen: { width: options.width, height: options.height },
             });
 
@@ -58,6 +62,32 @@ export function createFairyGuiModule(options: FairyGuiModuleOptions): Module<'ui
                 layer: layerOf,
                 // 设计坐标系已经和 UI 坐标系一致（GRoot 直接挂在 design root 下）
                 toUiSpace: (x: number, y: number) => ({ x, y }),
+                /**
+                 * 设计坐标点上是否有 UI：从渲染器命中的最上层节点往上走，看看是不是
+                 * GRoot 的后代。不依赖 pixi 的交互系统把事件派给谁——游戏自己的指针
+                 * 输入走 DOM，两套系统互不知情，没有这个判断点按钮就会连带拖动家具。
+                 */
+                hitTest(x: number, y: number): boolean {
+                    const node = render.hitTest?.(x, y) as { parent?: unknown } | null | undefined;
+                    let cur = node ?? null;
+                    while (cur) {
+                        if (cur === root.displayObject) return true;
+                        cur = (cur.parent ?? null) as { parent?: unknown } | null;
+                    }
+                    return false;
+                },
+                async createFromJson(spec: unknown): Promise<Record<string, unknown>> {
+                    let data: UiPackageSpec;
+                    if (typeof spec === 'string') {
+                        const response = await fetch(spec);
+                        if (!response.ok) throw new Error(`${spec}: HTTP ${response.status}`);
+                        data = (await response.json()) as UiPackageSpec;
+                    } else {
+                        data = spec as UiPackageSpec;
+                    }
+                    const built = buildUi(data);
+                    return { ...built.components };
+                },
             };
 
             host.provide('ui', api);

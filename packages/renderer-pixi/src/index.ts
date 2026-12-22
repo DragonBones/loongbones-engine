@@ -1,13 +1,22 @@
 import { Application, Assets, Container, Graphics, Sprite, Text, Texture, TilingSprite } from 'pixi.js';
 import type {
     DisplayFactoryApi,
+    DisplayNode,
     RenderApi,
     RendererHandle,
     RendererOptions,
     Unsubscribe,
 } from '@loongbones-engine/contracts';
+import { createAlphaHitApi } from './alpha-hit.js';
+import { createCamera, type CameraHandle } from './camera.js';
+import { createGlowApi } from './glow.js';
+import { createVectorApi } from './vector.js';
 
+export { createCamera, type CameraHandle, type CameraOptions } from './camera.js';
+export { createAlphaHitApi, type AlphaHitApi } from './alpha-hit.js';
+export { createGlowApi, type GlowApi } from './glow.js';
 export { createDebugDraw, type DebugDraw, type DebugDrawOptions, type DebugShapeStyle } from './debug.js';
+export { buildVectorGraphic, buildVectorSprite, collectSlots, createVectorApi, VectorView } from './vector.js';
 
 export interface PixiRendererOptions extends RendererOptions {    /** 挂载容器。不传则铺满 window，并自动 append 到 document.body */
     parent?: HTMLElement;
@@ -16,9 +25,15 @@ export interface PixiRendererOptions extends RendererOptions {    /** 挂载容�
 
 export interface PixiRendererHandle extends RendererHandle {
     readonly app: Application;
-    /** 设计坐标系根容器。所有游戏内容挂这里，app.stage 保持原样 */
+    /** 世界层容器（相机之下）。所有游戏内容挂这里，app.stage 保持原样 */
     readonly stage: Container;
+    /** 屏幕层容器（相机之上、不受世界变换）。视差背景挂这里 */
+    readonly screen: Container;
+    /** 覆盖层容器：在 world 之上、不受相机变换。HUD / 固定 UI 挂这里 */
+    readonly overlay: Container;
     readonly render: RenderApi;
+    /** 相机句柄（与 render.camera 同一个对象） */
+    readonly camera: CameraHandle;
     onTick(cb: (dtMs: number) => void): Unsubscribe;
     /** 客户端坐标（pointer 事件的 clientX/Y）→ 设计坐标 */
     toDesignSpace(clientX: number, clientY: number): { x: number; y: number };
@@ -77,6 +92,33 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
     root.label = 'design-root';
     app.stage.addChild(root);
 
+    // 屏幕层：在 world 之前、不受相机变换。视差背景、屏幕特效挂这里
+    const screen = new Container();
+    screen.label = 'screen';
+    root.addChild(screen);
+
+    // 世界层：相机挂在这一层，老游戏挂到 render.stage 上时看到的是恒等变换，行为不变
+    const world = new Container();
+    world.label = 'world';
+    root.addChild(world);
+
+    // 覆盖层：在 world 之后、同样不受相机变换。HUD、固定 UI、震屏特效挂这里
+    const overlay = new Container();
+    overlay.label = 'overlay';
+    root.addChild(overlay);
+
+    const camera = createCamera(world, { designWidth, designHeight });
+    const camTick = (): void => camera.update(app.ticker.deltaMS);
+    app.ticker.add(camTick);
+
+    // 外发光要在对象每次换帧/移动后跟着走，所以挂在 ticker 上统一同步（只有 1~2 个高亮时是空转）
+    const glowApi = createGlowApi();
+    const glowTick = (): void => glowApi.update();
+    app.ticker.add(glowTick);
+
+    // 像素级命中：读一次贴图 alpha，之后每次命中只查表
+    const alphaHit = createAlphaHitApi();
+
     let scale = 1;
 
     const layout = (): void => {
@@ -94,6 +136,9 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
             (screenW - designWidth * scale) / 2,
             (screenH - designHeight * scale) / 2,
         );
+        // 世界位移按「一个物理像素折算回设计空间」的步长量化：
+        // 相机跟随时整块世界平移，亚像素步进会让每帧落在不同采样相位上，看起来是边缘双重轮廓。
+        camera.setPixelStep(1 / Math.max(1e-6, scale * (app.renderer.resolution || 1)));
     };
 
     const onResize = (): void => {
@@ -121,6 +166,7 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
 
     const factory: DisplayFactoryApi = {
         container: () => new Container(),
+        node: () => new Container() as unknown as DisplayNode,
         sprite: (texture) => new Sprite(texture as Texture | undefined),
         graphics: () => new Graphics(),
         text: (value, style) => new Text({ text: value, style: style as never }),
@@ -128,6 +174,8 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
             new TilingSprite({ texture: texture as Texture, width, height }),
         texture: (key) => Texture.from(key),
         loadTexture,
+        glow: (target, spec) => glowApi.apply(target, spec),
+        hitTestAlpha: (target, x, y, threshold) => alphaHit.test(target, x, y, threshold),
     };
 
     const render: RenderApi = {
@@ -135,12 +183,28 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
             return app;
         },
         get stage() {
-            return root;
+            return world;
+        },
+        get screen() {
+            return screen;
+        },
+        get overlay() {
+            return overlay;
         },
         factory,
+        toDesign: (clientX: number, clientY: number) => toDesignSpace(clientX, clientY),
+        hitTest: (x: number, y: number) => {
+            const boundary = app.renderer.events?.rootBoundary;
+            if (!boundary) return null;
+            // 设计坐标 → 画布像素：设计根有缩放和居中偏移（见 layout()）
+            if (!boundary.rootTarget) boundary.rootTarget = app.stage;
+            return boundary.hitTest(x * scale + root.x, y * scale + root.y) ?? null;
+        },
         get scale() {
             return scale;
         },
+        camera,
+        vector: createVectorApi(),
     };
 
     const toDesignSpace = (clientX: number, clientY: number): { x: number; y: number } => {
@@ -163,7 +227,10 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
 
     const handle: PixiRendererHandle = {
         app,
-        stage: root,
+        stage: world,
+        screen,
+        overlay,
+        camera,
         render,
         get native() {
             return app;
@@ -188,6 +255,10 @@ export async function pixiRenderer(options: PixiRendererOptions): Promise<PixiRe
         },
         destroy(): void {
             globalThis.removeEventListener('resize', onResize);
+            app.ticker.remove(camTick);
+            app.ticker.remove(glowTick);
+            glowApi.dispose();
+            alphaHit.dispose();
             textureCache.clear();
             app.destroy(true, { children: true });
         },

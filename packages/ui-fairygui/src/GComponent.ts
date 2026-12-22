@@ -1,4 +1,4 @@
-import { Container, Graphics, Point } from 'pixi.js';
+import { Container, Graphics, Point, Rectangle } from 'pixi.js';
 
 import { GObject } from './GObject.js';
 import { Controller } from './Controller.js';
@@ -44,6 +44,8 @@ export class GComponent extends GObject {
 
     private _scrollRectMask: Graphics | null = null;
     private _scrollRect: { x: number; y: number; width: number; height: number } | null = null;
+    /** opaque 自动生成的矩形命中区；区别于 UI 包里自带的命中区（像素级/子对象级） */
+    private _ownHitArea: Rectangle | null = null;
 
     public constructor() {
         super();
@@ -571,6 +573,7 @@ export class GComponent extends GObject {
 
     public set opaque(value: boolean) {
         this._rootContainer.opaque = value;
+        this.__syncHitArea();
     }
 
     public get margin(): Margin {
@@ -583,6 +586,23 @@ export class GComponent extends GObject {
             this._container.position.set(this._margin.left + this._alignOffset.x, this._margin.top + this._alignOffset.y);
         }
         this.handleSizeChanged();
+    }
+
+    /**
+     * 让 opaque 真正参与命中：pixi 的 Container 默认没有 hitArea，子树里只有 text/graphics，
+     * 而这两类显示对象都把 eventMode 压成了 none，于是「有背景的按钮」整块点不到。
+     * opaque 的语义本来就是「整块矩形算我的」，这里把它同步成 hitArea。
+     */
+    private __syncHitArea(): void {
+        if (this._rootContainer.opaque) {
+            if (!this._ownHitArea) this._ownHitArea = new Rectangle(0, 0, 1, 1);
+            this._ownHitArea.width = Math.max(0, this._width);
+            this._ownHitArea.height = Math.max(0, this._height);
+            if (this._rootContainer.hitArea !== this._ownHitArea) this._rootContainer.hitArea = this._ownHitArea;
+        }
+        else if (this._rootContainer.hitArea === this._ownHitArea) {
+            this._rootContainer.hitArea = null;
+        }
     }
 
     public get childrenRenderOrder(): ChildrenRenderOrder {
@@ -693,6 +713,7 @@ export class GComponent extends GObject {
             if (this.sourceHeight !== 0)
                 hitArea.scaleY = this._height / this.sourceHeight;
         }
+        this.__syncHitArea();
     }
 
     protected override handleGrayedChanged(): void {

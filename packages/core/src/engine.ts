@@ -45,6 +45,7 @@ export class Engine implements EngineHost {
     readonly maxCatchUp: number;
 
     private readonly clockImpl = new Clock();
+    private readonly preStepHooks = new Set<StepHook>();
     private readonly stepHooks = new Set<StepHook>();
     private readonly onError?: (error: unknown, phase: EnginePhase) => void;
     private errors = 0;
@@ -123,9 +124,21 @@ export class Engine implements EngineHost {
         };
     }
 
+    /**
+     * 每逻辑步、在所有 onStep 之前触发。
+     * 物理模块自身挂在 onStep 上，所以「本步积分前必须落地」的动作要挂这里。
+     */
+    onPreStep(hook: StepHook): () => void {
+        this.preStepHooks.add(hook);
+        return () => {
+            this.preStepHooks.delete(hook);
+        };
+    }
+
     private tickOnce(): void {
         this.clockImpl.step(this.stepMs);
         this.runPhase('hook', () => {
+            for (const hook of this.preStepHooks) hook(this.stepMs);
             for (const hook of this.stepHooks) hook(this.stepMs);
         });
         this.runPhase('scene', () => this.scenes.update(this.stepMs));
@@ -149,6 +162,7 @@ export class Engine implements EngineHost {
 
     destroy(): void {
         this.stop();
+        this.preStepHooks.clear();
         this.stepHooks.clear();
         this.scenes.clear();
         this.world.clear();

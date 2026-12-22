@@ -8,6 +8,11 @@ import {
     platformerSchema,
 } from '@loongbones-engine/template-platformer';
 import { shooterDefaults, shooterSchema } from '@loongbones-engine/template-shoot-em-up';
+import {
+    levelDocumentSchema as towerDefenseLevelSchema,
+    towerDefenseDefaults,
+    towerDefenseSchema,
+} from '@loongbones-engine/template-tower-defense';
 
 /** CLI 自己 package.json 的版本，发布后 describe 里报的版本 */
 function cliVersion(): string {
@@ -34,13 +39,14 @@ interface CommandDoc {
 const COMMANDS: readonly CommandDoc[] = [
     {
         name: 'create',
-        usage: 'loongbones create <dir> --template <shooter|platformer> [--workspace] [--name <pkg>]',
+        usage: 'loongbones create <dir> --template <shooter|platformer|tower-defense> [--workspace] [--name <pkg>]',
         summary: '生成可直接运行的工程（含 src/main.ts、game.config.json、public/level.json）',
     },
     {
         name: 'validate',
-        usage: 'loongbones validate [dir]',
-        summary: '校验 game.config.json；platformer 工程连带校验 level.json。退出码 1 表示有错',
+        usage: 'loongbones validate [dir] [--json]',
+        summary:
+            '校验 game.config.json；platformer / tower-defense 工程连带校验 level.json。退出码 1 表示有错。--json 输出 {ok, issues:[{severity,code,file,path,message}]}',
     },
     {
         name: 'preview',
@@ -112,7 +118,12 @@ const CAPABILITIES = [
 const SHARED_APIS = [
     { package: '@loongbones-engine/input', exports: ['KeyboardInput', 'VirtualPad'], slot: 'input' },
     { package: '@loongbones-engine/assets', exports: ['AssetLoader'], slot: 'assets' },
-    { package: '@loongbones-engine/core', exports: ['createCamera2D', 'createApp/Scene/Entity'], slot: '库函数' },
+    { package: '@loongbones-engine/core', exports: ['createApp/Scene/Entity'], slot: '库函数' },
+    {
+        package: '@loongbones-engine/contracts',
+        exports: ['CameraApi（render.camera：跟随/死区/前瞻/缩放/旋转/边界/震屏）'],
+        slot: 'render.camera',
+    },
     { package: '@loongbones-engine/splash', exports: ['createSplash'], slot: 'createGame 内部接管' },
     { package: '@loongbones-engine/config', exports: ['defineConfig', 'z'], slot: '配置定义' },
 ] as const;
@@ -137,6 +148,16 @@ const TEMPLATES = [
         levelSchema: null,
         levelFile: null,
     },
+    {
+        name: 'tower-defense',
+        package: '@loongbones-engine/template-tower-defense',
+        plugin: 'createTowerDefensePlugin',
+        configSchema: jsonSchema(towerDefenseSchema),
+        configDefaults: towerDefenseDefaults,
+        // 塔防的 level.json 是一份「多关文档」：{ levels: { "1": {...}, "2": {...} } }
+        levelSchema: jsonSchema(towerDefenseLevelSchema),
+        levelFile: 'public/level.json',
+    },
 ] as const;
 
 /**
@@ -150,6 +171,8 @@ const RULES = [
     '平台跳跃的可行性靠数值约束：跳跃高度 ≈ jumpSpeed²/(2·gravity)（约 88px），单跳水平距离 ≈ runSpeed·2·jumpSpeed/gravity（约 218px）；新平台的落差与间距必须留余量',
     '不新增依赖；需要新能力时只用 capabilities 表里列出的包，并显式加进 modules',
     '一次只改一类实体（地形 / 危险 / 金币 / 配置），改完 validate，便于定位回滚',
+    '塔防（tower-defense）：路径是点列（敌人沿点列走，速度 px/s，节点容差 speed/30+0.1），塔位与集结点都是点；坐标必须是设计像素，底图 700×600 不缩放',
+    '塔防的关卡/数值由脚本从原作首次导出，之后归编辑器/人：scripts/extract-*.mjs 默认拒绝覆盖 level.json / balance.json，必须 --force（先备份 .bak 并打印增删改摘要）；美术（public/art/**）仍归脚本',
 ] as const;
 
 export interface DescribeDoc {
@@ -176,7 +199,8 @@ export function buildDescribe(): DescribeDoc {
         templates: TEMPLATES,
         rules: RULES,
         errorFormats: [
-            'validate 失败：首行「配置有问题（N 处）」，后续每行「  path: message」',
+            'validate 失败：首行「配置有问题（N 处）」，后续每行「file path: message」；数组下标写成 waves[0].count',
+            'validate --json：{ "ok": false, "dir": "<工程目录>", "issues": [{ "severity": "error", "code": "<zod code | config-missing | config-json | level-missing | level-json | level-invalid>", "file": "public/level.json", "path": "levels.1.slots.0.x", "message": "..." }] }',
             'level 解析失败：抛 Error「关卡数据不合法：path: message; path: message」',
             '装配失败：抛「模块 <id> 需要能力 "<key>"，但没有任何已装配模块提供它」并提示装哪个包',
         ],

@@ -4,6 +4,7 @@ packages:
   - 'templates/*'
   - 'tools/*'
   - 'examples/*'
+  - 'game/*'
 
 allowBuilds:
   esbuild: true

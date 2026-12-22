@@ -220,6 +220,54 @@ importers:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
 
+  examples/figure:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/figure':
+        specifier: workspace:*
+        version: link:../../packages/figure
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      '@loongbones-engine/ui-fairygui':
+        specifier: workspace:*
+        version: link:../../packages/ui-fairygui
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
+  examples/fluid-lab:
+    dependencies:
+      '@loongbones-engine/fluid2d':
+        specifier: workspace:*
+        version: link:../../packages/fluid2d
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
+  examples/fsm:
+    dependencies:
+      '@loongbones-engine/fsm':
+        specifier: workspace:*
+        version: link:../../packages/fsm
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
   examples/m11-box2d:
     dependencies:
       '@loongbones-engine/contracts':
@@ -513,6 +561,25 @@ importers:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
 
+  examples/ui-json:
+    dependencies:
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      '@loongbones-engine/ui-fairygui':
+        specifier: workspace:*
+        version: link:../../packages/ui-fairygui
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
   examples/ui-preview:
     dependencies:
       '@loongbones-engine/ui-fairygui':
@@ -522,6 +589,182 @@ importers:
         specifier: ^8.22.0
         version: 8.22.0
     devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
+  examples/vector-slots:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      '@loongbones-engine/ui-fairygui':
+        specifier: workspace:*
+        version: link:../../packages/ui-fairygui
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
+  game/crocodile:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/fluid2d':
+        specifier: workspace:*
+        version: link:../../packages/fluid2d
+      '@loongbones-engine/input':
+        specifier: workspace:*
+        version: link:../../packages/input
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
+  game/kingdom:
+    dependencies:
+      '@loongbones-engine/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
+      '@loongbones-engine/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/input':
+        specifier: workspace:*
+        version: link:../../packages/input
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      '@loongbones-engine/splash':
+        specifier: workspace:*
+        version: link:../../packages/splash
+      '@loongbones-engine/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      '@loongbones-engine/template-tower-defense':
+        specifier: workspace:*
+        version: link:../../templates/tower-defense
+      '@loongbones-engine/ui-fairygui':
+        specifier: workspace:*
+        version: link:../../packages/ui-fairygui
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
+  game/locoroco:
+    dependencies:
+      '@loongbones-engine/anim-sprite':
+        specifier: workspace:*
+        version: link:../../packages/anim-sprite
+      '@loongbones-engine/assets':
+        specifier: workspace:*
+        version: link:../../packages/assets
+      '@loongbones-engine/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/input':
+        specifier: workspace:*
+        version: link:../../packages/input
+      '@loongbones-engine/physics-box2d':
+        specifier: workspace:*
+        version: link:../../packages/physics-box2d
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vite:
+        specifier: ^6.0.0
+        version: 6.4.6(@types/node@22.20.7)
+
+  game/pet:
+    dependencies:
+      '@loongbones-engine/audio':
+        specifier: workspace:*
+        version: link:../../packages/audio
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/figure':
+        specifier: workspace:*
+        version: link:../../packages/figure
+      '@loongbones-engine/fsm':
+        specifier: workspace:*
+        version: link:../../packages/fsm
+      '@loongbones-engine/input':
+        specifier: workspace:*
+        version: link:../../packages/input
+      '@loongbones-engine/motion':
+        specifier: workspace:*
+        version: link:../../packages/motion
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      '@loongbones-engine/storage':
+        specifier: workspace:*
+        version: link:../../packages/storage
+      '@loongbones-engine/ui-fairygui':
+        specifier: workspace:*
+        version: link:../../packages/ui-fairygui
+      '@loongbones-engine/utility-ai':
+        specifier: workspace:*
+        version: link:../../packages/utility-ai
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
       vite:
         specifier: ^6.0.0
         version: 6.4.6(@types/node@22.20.7)
@@ -544,6 +787,19 @@ importers:
       vitest:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.20.7)
+
+  packages/anim-sprite:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
 
   packages/assets:
     dependencies:
@@ -637,11 +893,65 @@ importers:
         specifier: ^5.6.0
         version: 5.9.3
 
+  packages/figure:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
+
+  packages/fluid2d:
+    dependencies:
+      '@box2d/core':
+        specifier: ^0.11.0
+        version: 0.11.0
+      '@box2d/particles':
+        specifier: ^0.11.0
+        version: 0.11.0
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
+
+  packages/fsm:
+    dependencies:
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
+
   packages/input:
     dependencies:
       '@loongbones-engine/contracts':
         specifier: workspace:*
         version: link:../contracts
+    devDependencies:
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
+
+  packages/motion:
     devDependencies:
       typescript:
         specifier: ^5.6.0
@@ -744,10 +1054,22 @@ importers:
       '@loongbones-engine/contracts':
         specifier: workspace:*
         version: link:../contracts
+      zod:
+        specifier: ^3.24.0
+        version: 3.25.76
     devDependencies:
       pixi.js:
         specifier: ^8.22.0
         version: 8.22.0
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
+
+  packages/utility-ai:
+    devDependencies:
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
@@ -808,6 +1130,34 @@ importers:
         specifier: ^3.0.0
         version: 3.2.7(@types/node@22.20.7)
 
+  templates/tower-defense:
+    dependencies:
+      '@loongbones-engine/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@loongbones-engine/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@loongbones-engine/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@loongbones-engine/renderer-pixi':
+        specifier: workspace:*
+        version: link:../../packages/renderer-pixi
+      pixi.js:
+        specifier: ^8.22.0
+        version: 8.22.0
+    devDependencies:
+      '@loongbones-engine/plugin-sdk':
+        specifier: workspace:*
+        version: link:../../packages/plugin-sdk
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.7(@types/node@22.20.7)
+
   tools/cli:
     dependencies:
       '@loongbones-engine/config':
@@ -819,6 +1169,9 @@ importers:
       '@loongbones-engine/template-shoot-em-up':
         specifier: workspace:*
         version: link:../../templates/shoot-em-up
+      '@loongbones-engine/template-tower-defense':
+        specifier: workspace:*
+        version: link:../../templates/tower-defense
       zod-to-json-schema:
         specifier: 3.24.5
         version: 3.24.5(zod@3.25.76)
@@ -841,6 +1194,9 @@ packages:
 
   '@box2d/core@0.11.0':
     resolution: {integrity: sha512-LlMYleqFpRTxBjyPvvVw2qsirjYyRyuMbrpceiJDE4vNe8Zaz4yT/4JZv1M+ZIGsUCKviyhAg1QShM77Yt0Mtg==}
+
+  '@box2d/particles@0.11.0':
+    resolution: {integrity: sha512-PwUSa/ZkECJR6T17urIhY9xKka28Z5IrzeHPq23plpz97+kA4yazRovp5OnI9y/lhEZYy+Bq00ASlEiErbsWSQ==}
 
   '@changesets/apply-release-plan@7.1.1':
     resolution: {integrity: sha512-9qPCm/rLx/xoOFXIHGB229+4GOL76S4MC+7tyOuTsR6+1jYlfFDQORdvwR5hDA6y4FL2BPt3qpbcQIS+dW85LA==}
@@ -1825,6 +2181,10 @@ snapshots:
   '@babel/runtime@7.29.16': {}
 
   '@box2d/core@0.11.0': {}
+
+  '@box2d/particles@0.11.0':
+    dependencies:
+      '@box2d/core': 0.11.0
 
   '@changesets/apply-release-plan@7.1.1':
     dependencies:

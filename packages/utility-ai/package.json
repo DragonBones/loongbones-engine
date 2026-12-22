@@ -1,0 +1,40 @@
+{
+  "name": "@loongbones-engine/utility-ai",
+  "version": "0.1.0",
+  "description": "Meters with time decay plus a utility scorer: needs, interest growth, proximity bonus, threshold and cooldown",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DragonBones/loongbones-engine.git",
+    "directory": "packages/utility-ai"
+  },
+  "homepage": "https://github.com/DragonBones/loongbones-engine/tree/master/packages/utility-ai#readme",
+  "bugs": {
+    "url": "https://github.com/DragonBones/loongbones-engine/issues"
+  }
+}

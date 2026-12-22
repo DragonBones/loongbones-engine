@@ -1,0 +1,44 @@
+{
+  "name": "@loongbones-engine/fluid2d",
+  "version": "0.1.0",
+  "description": "LiquidFun particle fluid (water / oil / gel) with a world wrapper in design pixels",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@box2d/core": "^0.11.0",
+    "@box2d/particles": "^0.11.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DragonBones/loongbones-engine.git",
+    "directory": "packages/fluid2d"
+  },
+  "homepage": "https://github.com/DragonBones/loongbones-engine/tree/master/packages/fluid2d#readme",
+  "bugs": {
+    "url": "https://github.com/DragonBones/loongbones-engine/issues"
+  }
+}

@@ -1,5 +1,5 @@
-import { Assets, type AssetInitOptions } from 'pixi.js';
-import type { AssetApi } from '@loongbones-engine/contracts';
+import { Assets, Spritesheet, type AssetInitOptions, type Texture } from 'pixi.js';
+import type { AssetApi, Atlas } from '@loongbones-engine/contracts';
 import { withRetry, type RetryOptions } from './retry.js';
 
 export { withRetry, type RetryOptions } from './retry.js';
@@ -140,6 +140,23 @@ export class PixiAssets implements AssetApi {
 
     get<T = unknown>(key: string): T | undefined {
         return Assets.get<T>(key);
+    }
+
+    /**
+     * 加载图集（json + 贴图）。Pixi 8 会按 JSON 里的 `meta.image` 自动带上贴图，
+     * 所以 url 只给 json 即可。frames / animations 都按名字取。
+     */
+    async loadAtlas(url: string): Promise<Atlas> {
+        const sheet = await withRetry(() => Assets.load<Spritesheet>(url), this.retry);
+        const frames: Record<string, Texture> = { ...(sheet.textures ?? {}) };
+        const animations: Record<string, Texture[]> = { ...((sheet as unknown as { animations?: Record<string, Texture[]> }).animations ?? {}) };
+        const first = Object.values(frames)[0];
+        return {
+            // Spritesheet 没有单一 texture，取首帧的 source，方便 TilingSprite 之类直接用
+            texture: first?.source ?? null,
+            frames,
+            animations,
+        };
     }
 
     release(name: string): void {

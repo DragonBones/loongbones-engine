@@ -3,7 +3,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { createPlatformerConfig, parseLevel as parsePlatformerLevel } from '@loongbones-engine/template-platformer';
+import { createPlatformerConfig, levelSchema as platformerLevelSchema } from '@loongbones-engine/template-platformer';
+import { createTowerDefenseConfig, levelDocumentSchema as towerDefenseLevelSchema } from '@loongbones-engine/template-tower-defense';
 
 /** 脚手架模板根目录：dist/../templates 与 src/../templates 都指向 tools/cli/templates */
 const TEMPLATE_ROOT = fileURLToPath(new URL('../templates', import.meta.url));
@@ -28,7 +29,7 @@ const BINARY_EXTENSIONS = new Set([
 ]);
 
 /** 品类模板：每个模板对应 templates/<name> 脚手架 + 一个玩法包 */
-export const TEMPLATES = ['shooter', 'platformer'] as const;
+export const TEMPLATES = ['shooter', 'platformer', 'tower-defense'] as const;
 export type TemplateName = (typeof TEMPLATES)[number];
 
 export function isTemplateName(value: string): value is TemplateName {
@@ -111,9 +112,65 @@ export async function createProject(options: CreateOptions): Promise<CreateResul
     return { dir: target, files: written };
 }
 
+/**
+ * 一条校验问题。字段分开存是为了让编辑器和模型能直接跳转：
+ * `file` 找文件、`path` 找字段、`code` 决定给什么修复提示，`message` 只给人看。
+ */
+export interface ValidateIssue {
+    severity: 'error' | 'warning';
+    /** zod 的 issue code（invalid_type / too_small / unrecognized_keys …）或 CLI 自己的（config-missing / level-json …） */
+    code: string;
+    /** 相对工程根的路径，如 game.config.json / public/level.json */
+    file: string;
+    /** 字段路径，数组用 [i]：waves[0].count；空串表示整份文件 */
+    path: string;
+    message: string;
+}
+
 export interface ValidateResult {
     ok: boolean;
+    /** 渲染好的人读行，保持旧格式：「file path: message」 */
     errors: string[];
+    /** 结构化的同一批问题（`validate --json` 直接输出它） */
+    issues: ValidateIssue[];
+}
+
+/**
+ * 字段路径统一渲染成编辑器喜欢的 `waves[0].count`。
+ * 两种来源都要吃：zod 原生给 `(string|number)[]`，本仓库模板层抛的已经是点号字符串。
+ */
+function formatPath(parts: readonly (string | number)[] | string | undefined): string {
+    if (!parts) return '';
+    if (typeof parts === 'string') return parts;
+    return parts.reduce<string>(
+        (acc, part) => (typeof part === 'number' ? `${acc}[${part}]` : acc ? `${acc}.${part}` : String(part)),
+        '',
+    );
+}
+
+export function formatIssue(issue: ValidateIssue): string {
+    const at = issue.path ? `${issue.path}: ` : '';
+    return `${issue.file} ${at}${issue.message}`.trimEnd();
+}
+
+function result(issues: ValidateIssue[]): ValidateResult {
+    return { ok: issues.length === 0, errors: issues.map(formatIssue), issues };
+}
+
+/** 把 zod 抛出的错误（或任意异常）统一成 ValidateIssue[]；没有 issues 的异常归到 fallbackCode */
+function toIssues(error: unknown, file: string, fallbackCode: string): ValidateIssue[] {
+    const issues = (error as { issues?: { code?: string; path?: readonly (string | number)[] | string; message: string }[] })
+        .issues;
+    if (issues?.length) {
+        return issues.map((issue) => ({
+            severity: 'error' as const,
+            code: issue.code ?? 'invalid',
+            file,
+            path: formatPath(issue.path ?? []),
+            message: issue.message,
+        }));
+    }
+    return [{ severity: 'error', code: fallbackCode, file, path: '', message: (error as Error).message }];
 }
 
 /** 按 package.json 依赖判断工程用了哪个品类模板，缺省按 shooter 处理 */
@@ -125,26 +182,38 @@ async function detectTemplate(root: string): Promise<TemplateName> {
         };
         const deps = { ...(pkg.dependencies ?? {}), ...(pkg.devDependencies ?? {}) };
         if (deps['@loongbones-engine/template-platformer']) return 'platformer';
+        if (deps['@loongbones-engine/template-tower-defense']) return 'tower-defense';
     } catch {
         /* 没有 package.json 就按默认模板 */
     }
     return 'shooter';
 }
 
-/** 关卡文件相对 public/ 解析（level.url 是页面根路径） */
-async function validateLevel(root: string, levelUrl: string): Promise<string[]> {
+/**
+ * 关卡校验直接用模板导出的 zod schema，而不是调 `parseLevel`：
+ * 后者只抛一段拼好的字符串（`关卡数据不合法：spawn.x: ...`），字段路径就丢了；
+ * safeParse 的 issues 是机器可读的，编辑器点一条能跳到字段。schema 是同一个对象，不会漂。
+ */
+interface SchemaLike {
+    safeParse(value: unknown): { success: true } | { success: false; error: unknown };
+}
+
+/** 关卡文件相对 public/ 解析（level.url 是页面根路径），schema 由模板提供 */
+async function validateLevel(root: string, levelUrl: string, schema: SchemaLike): Promise<ValidateIssue[]> {
     const levelPath = path.join(root, 'public', levelUrl.replace(/^\//, ''));
-    const where = path.relative(root, levelPath).split(path.sep).join('/');
-    if (!existsSync(levelPath)) return [`${where}: 找不到关卡文件`];
-    try {
-        const raw = JSON.parse(await readFile(levelPath, 'utf8'));
-        parsePlatformerLevel(raw);
-        return [];
-    } catch (error) {
-        const issues = (error as { issues?: { path: string; message: string }[] }).issues;
-        if (issues) return issues.map((i) => `${where} ${i.path}: ${i.message}`);
-        return [`${where}: ${(error as Error).message}`];
+    const file = path.relative(root, levelPath).split(path.sep).join('/');
+    if (!existsSync(levelPath)) {
+        return [{ severity: 'error', code: 'level-missing', file, path: '', message: '找不到关卡文件' }];
     }
+    let raw: unknown;
+    try {
+        raw = JSON.parse(await readFile(levelPath, 'utf8'));
+    } catch (error) {
+        return [{ severity: 'error', code: 'level-json', file, path: '', message: `不是合法 JSON：${(error as Error).message}` }];
+    }
+    const parsed = schema.safeParse(raw);
+    // code 直接沿用 zod 的（invalid_type / too_small …），模型据此知道该补字段还是改数值
+    return parsed.success ? [] : toIssues(parsed.error, file, 'level-invalid');
 }
 
 /** 读工程的 game.config.json，按品类模板的 schema 校验；平台工程还会校验关卡文件 */
@@ -152,40 +221,54 @@ export async function validateProject(dir: string): Promise<ValidateResult> {
     const root = path.resolve(dir);
     const configPath = path.join(root, 'game.config.json');
     if (!existsSync(configPath)) {
-        return { ok: false, errors: [`找不到 ${configPath}`] };
+        return result([
+            { severity: 'error', code: 'config-missing', file: 'game.config.json', path: '', message: `找不到 ${configPath}` },
+        ]);
     }
 
     let source: unknown;
     try {
         source = JSON.parse(await readFile(configPath, 'utf8'));
     } catch (error) {
-        return { ok: false, errors: [`game.config.json 不是合法 JSON：${(error as Error).message}`] };
+        return result([
+            {
+                severity: 'error',
+                code: 'config-json',
+                file: 'game.config.json',
+                path: '',
+                message: `不是合法 JSON：${(error as Error).message}`,
+            },
+        ]);
     }
 
     const template = await detectTemplate(root);
     if (template === 'platformer') {
+        let config: { level: { url: string } };
         try {
-            const config = createPlatformerConfig(source).get<{ level: { url: string } }>();
-            const levelErrors = await validateLevel(root, config.level.url);
-            return { ok: levelErrors.length === 0, errors: levelErrors };
+            config = createPlatformerConfig(source).get<{ level: { url: string } }>();
         } catch (error) {
-            return { ok: false, errors: formatIssues(error) };
+            return result(toIssues(error, 'game.config.json', 'config-invalid'));
         }
+        return result(await validateLevel(root, config.level.url, platformerLevelSchema));
+    }
+
+    if (template === 'tower-defense') {
+        let config: { level: { url: string } };
+        try {
+            config = createTowerDefenseConfig(source).get<{ level: { url: string } }>();
+        } catch (error) {
+            return result(toIssues(error, 'game.config.json', 'config-invalid'));
+        }
+        return result(await validateLevel(root, config.level.url, towerDefenseLevelSchema));
     }
 
     const { createShooterConfig } = await import('@loongbones-engine/template-shoot-em-up/config');
     try {
         createShooterConfig(source);
-        return { ok: true, errors: [] };
+        return result([]);
     } catch (error) {
-        return { ok: false, errors: formatIssues(error) };
+        return result(toIssues(error, 'game.config.json', 'config-invalid'));
     }
-}
-
-function formatIssues(error: unknown): string[] {
-    const issues = (error as { issues?: { path: string; message: string }[] }).issues;
-    if (issues) return issues.map((i) => `${i.path}: ${i.message}`);
-    return [(error as Error).message];
 }
 
 function runCommand(command: string, args: string[], cwd: string): Promise<number> {

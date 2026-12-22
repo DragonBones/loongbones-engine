@@ -44,6 +44,7 @@ Key rules:
 | `@loongbones-engine/audio` | WebAudio: cached SFX buffers, master volume, fire-and-forget handles; a separate BGM channel with its own volume that can pause and resume |
 | `@loongbones-engine/splash` | Boot screen: logo, progress bar, fade-out. Pure DOM, zero dependencies — visible before WebGL is up |
 | `@loongbones-engine/storage` | Namespaced JSON saves that fall back to memory when localStorage is unavailable; optional version field with step-by-step migrations |
+| `@loongbones-engine/utility-ai` | Needs metering (decay + low/critical levels, offline catch-up) and utility scoring (interest growth, proximity bonus, threshold, cooldown) — plain logic, no module |
 | `@loongbones-engine/plugin-sdk` | `planModules` / `assembleModules` / `createGame` / leak snapshots |
 | `@loongbones-engine/engine` | Meta package: one re-export of the base set a shoot-'em-up needs; optional capabilities still register explicitly |
 | `@loongbones-engine/template-shoot-em-up` | Vertical shoot-'em-up template (waves, pooling, collision, pressure mode) |

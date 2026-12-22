@@ -1,4 +1,4 @@
-import type { AxisState, InputApi } from '@loongbones-engine/contracts';
+import type { AxisState, InputApi, PointerPhase, PointerSample, Unsubscribe } from '@loongbones-engine/contracts';
 import type { VirtualInputSink } from './virtual-pad.js';
 
 export { VirtualPad, stickAxis, type StickVector, type VirtualPadOptions, type VirtualInputSink } from './virtual-pad.js';
@@ -9,6 +9,13 @@ export interface AxisBinding {
 }
 
 const clampAxis = (value: number): number => (value < -1 ? -1 : value > 1 ? 1 : value);
+
+/**
+ * 默认忽略的指针目标：点在按钮/链接/表单控件上时不进入手势流。
+ * 否则按下即 setPointerCapture，按钮收不到 pointerup，click 就没了——这个坑每个
+ * 「画布上又有按钮」的游戏都会踩一次，直接放进引擎默认值里。
+ */
+const DEFAULT_POINTER_IGNORE = 'button, a[href], input, select, textarea, [role="button"], [data-pointer-ignore]';
 
 export interface InputOptions {
     /**
@@ -24,6 +31,18 @@ export interface InputOptions {
     toDesign?: (clientX: number, clientY: number) => { x: number; y: number };
     /** 命中已绑定按键时阻止默认行为（方向键滚页面），默认 true */
     preventDefault?: boolean;
+    /** 抢指针捕获的元素（一般是画布容器）；拖出画布时仍能收到 move/up */
+    captureTarget?: Element | null;
+    /** 点在匹配这个选择器内的元素上时不进入手势流，默认见 DEFAULT_POINTER_IGNORE */
+    pointerIgnore?: string | null;
+    /**
+     * 「这一点已经被别的系统吃掉了」——返回 true 时不抢指针捕获、也不发手势。
+     *
+     * 典型场景：UI 画在画布里（FairyGUI 之类），DOM 里没有按钮可以 `closest` 匹配。
+     * 此时如果照常 `setPointerCapture(容器)`，pointerup 会改投到容器上，画布里的
+     * 按钮永远收不到抬起事件，click 就没了。传 `(x, y) => ui.hitTest(x, y)` 即可。
+     */
+    pointerConsumed?: (designX: number, designY: number) => boolean;
 }
 
 /**
@@ -40,6 +59,15 @@ export class KeyboardInput implements InputApi, VirtualInputSink {
     private readonly target: EventTarget;
     private readonly toDesign?: (x: number, y: number) => { x: number; y: number };
     private readonly preventDefault: boolean;
+    private readonly captureTarget: Element | null;
+    private readonly pointerIgnore: string | null;
+    private readonly pointerConsumed?: (x: number, y: number) => boolean;
+    /** 手势订阅者 */
+    private readonly pointerHandlers = new Set<(sample: PointerSample) => void>();
+    /** 上一个指针样本（算 dx/dy 用） */
+    private lastX = 0;
+    private lastY = 0;
+    private capturedId: number | null = null;
 
     private readonly codesDown = new Set<string>();
     private readonly pressedNow = new Set<string>();
@@ -56,13 +84,23 @@ export class KeyboardInput implements InputApi, VirtualInputSink {
         this.target = options.target ?? globalThis;
         this.toDesign = options.toDesign;
         this.preventDefault = options.preventDefault ?? true;
+        this.captureTarget = options.captureTarget ?? null;
+        this.pointerIgnore = options.pointerIgnore === undefined ? DEFAULT_POINTER_IGNORE : options.pointerIgnore;
+        this.pointerConsumed = options.pointerConsumed;
 
         this.target.addEventListener('keydown', this.onKeyDown as EventListener);
         this.target.addEventListener('keyup', this.onKeyUp as EventListener);
         this.target.addEventListener('pointermove', this.onPointerMove as EventListener);
         this.target.addEventListener('pointerdown', this.onPointerDown as EventListener);
         this.target.addEventListener('pointerup', this.onPointerUp as EventListener);
+        this.target.addEventListener('pointercancel', this.onPointerCancel as EventListener);
         this.target.addEventListener('blur', this.onBlur as EventListener);
+    }
+
+    /** 订阅指针手势流；返回取消订阅 */
+    onPointer(handler: (sample: PointerSample) => void): Unsubscribe {
+        this.pointerHandlers.add(handler);
+        return () => this.pointerHandlers.delete(handler);
     }
 
     isDown(action: string): boolean {
@@ -133,6 +171,7 @@ export class KeyboardInput implements InputApi, VirtualInputSink {
         this.target.removeEventListener('pointermove', this.onPointerMove as EventListener);
         this.target.removeEventListener('pointerdown', this.onPointerDown as EventListener);
         this.target.removeEventListener('pointerup', this.onPointerUp as EventListener);
+        this.target.removeEventListener('pointercancel', this.onPointerCancel as EventListener);
         this.target.removeEventListener('blur', this.onBlur as EventListener);
         this.codesDown.clear();
         this.pressedNow.clear();
@@ -141,6 +180,7 @@ export class KeyboardInput implements InputApi, VirtualInputSink {
         this.pendingReleased.clear();
         this.virtualDown.clear();
         this.virtualAxes.clear();
+        this.pointerHandlers.clear();
     }
 
     // ------------------------------------------------------------------ 内部
@@ -187,17 +227,81 @@ export class KeyboardInput implements InputApi, VirtualInputSink {
 
     private onPointerMove = (ev: PointerEvent): void => {
         this.setPointer(ev.clientX, ev.clientY);
+        this.emitPointer('move', ev.pointerId);
     };
 
     private onPointerDown = (ev: PointerEvent): void => {
+        // 点在按钮/链接/表单上不算手势：否则抢捕获后按钮的 click 会丢
+        if (this.pointerIgnore) {
+            const target = ev.target as Element | null;
+            if (target && typeof target.closest === 'function' && target.closest(this.pointerIgnore)) return;
+        }
+        // 画在画布里的 UI（FairyGUI 等）也要走同一条规则：这一下归它，就别抢捕获
+        if (this.pointerConsumed) {
+            const p = this.toDesign ? this.toDesign(ev.clientX, ev.clientY) : { x: ev.clientX, y: ev.clientY };
+            if (this.pointerConsumed(p.x, p.y)) return;
+        }
+        if (this.preventDefault) ev.preventDefault();
+        const el = this.captureTarget;
+        if (el && this.capturedId === null) {
+            try {
+                el.setPointerCapture(ev.pointerId);
+                this.capturedId = ev.pointerId;
+            } catch {
+                // 某些环境（合成事件、iframe）捕获会失败，退回 window 监听即可
+            }
+        }
         this.pointer.down = true;
         this.setPointer(ev.clientX, ev.clientY);
+        this.emitPointer('down', ev.pointerId);
     };
 
     private onPointerUp = (ev: PointerEvent): void => {
         this.pointer.down = false;
         this.setPointer(ev.clientX, ev.clientY);
+        this.emitPointer('up', ev.pointerId);
+        this.releaseCapture(ev.pointerId);
     };
+
+    private onPointerCancel = (ev: PointerEvent): void => {
+        this.pointer.down = false;
+        this.emitPointer('cancel', ev.pointerId);
+        this.releaseCapture(ev.pointerId);
+    };
+
+    private releaseCapture(pointerId: number): void {
+        const el = this.captureTarget;
+        if (!el || this.capturedId === null || this.capturedId !== pointerId) return;
+        try {
+            el.releasePointerCapture(pointerId);
+        } catch {
+            // 忽略：捕获可能已被浏览器自动释放
+        }
+        this.capturedId = null;
+    }
+
+    /** 把一次指针事件分发给订阅者，dx/dy 是相对上一个样本的设计像素位移 */
+    private emitPointer(phase: PointerPhase, pointerId: number): void {
+        if (this.pointerHandlers.size === 0) {
+            this.lastX = this.pointer.x;
+            this.lastY = this.pointer.y;
+            return;
+        }
+        const x = this.pointer.x;
+        const y = this.pointer.y;
+        const sample: PointerSample = {
+            phase,
+            x,
+            y,
+            dx: x - this.lastX,
+            dy: y - this.lastY,
+            down: this.pointer.down,
+            pointerId,
+        };
+        this.lastX = x;
+        this.lastY = y;
+        for (const handler of this.pointerHandlers) handler(sample);
+    }
 
     /** 窗口失焦时清空按键，避免"切出去再回来角色一直往左跑" */
     private onBlur = (): void => {

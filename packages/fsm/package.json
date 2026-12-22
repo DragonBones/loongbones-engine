@@ -1,0 +1,44 @@
+{
+  "name": "@loongbones-engine/fsm",
+  "version": "0.1.0",
+  "description": "Generic hierarchical state machine: JSON spec, guard/action registry, observable transitions",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@loongbones-engine/contracts": "workspace:*",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DragonBones/loongbones-engine.git",
+    "directory": "packages/fsm"
+  },
+  "homepage": "https://github.com/DragonBones/loongbones-engine/tree/master/packages/fsm#readme",
+  "bugs": {
+    "url": "https://github.com/DragonBones/loongbones-engine/issues"
+  }
+}

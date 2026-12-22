@@ -74,9 +74,9 @@ Celeste / TowerFall 是把这层做到极致的代表（整数像素 + remainder
 
 **死亡演出**：碰到尖刺或掉出 `killY` 后不是立刻扣命，而是先倒地 520ms（`DEATH_MS`）、飞散粒子、震屏，然后才复活或 `dead`。这段时间输入被冻结。
 
-**相机**：用 `core` 的 `createCamera2D`（死区 + lerp + 关卡边界 clamp）；落地/受击按冲击强度调 `camera.kick()`，每步衰减。调试图里那条紫色虚线框就是当前死区。
+**相机**：直接用 `render.camera`（引擎唯一一套相机：跟随 + 死区 + 关卡边界 clamp + 震屏）；落地/受击按冲击强度调 `camera.kick(0~1.5)`，按秒衰减。调试图里那条紫色虚线框就是当前死区。
 
-**背景**：`fx.parallax` 打开时绘制星空 + 两排山丘剪影，横向按 0.22 倍相机位移滚动（竖向固定，避免和地面之间露缝）。
+**背景**：`fx.parallax` 打开时绘制星空 + 两排山丘剪影，挂在 `render.screen`（屏幕层，不吃相机变换），横向按 0.22 倍相机位移滚动（竖向固定，避免和地面之间露缝）。
 
 **音效**：`assets/sfx/*.wav` 由 `tools/make-sfx.mjs` 用公式合成（无版权问题、可重跑）。文件名固定：`jump / land / coin / hurt / win / pause`，插件按 `audio.baseUrl` 拼 URL，音量取 `audio.volume`。
 

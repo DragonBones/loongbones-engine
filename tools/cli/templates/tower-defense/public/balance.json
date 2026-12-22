@@ -1,0 +1,38 @@
+{
+  "globals": {
+    "framesRate": 30,
+    "rangeRatio": 0.7,
+    "sellPercent": 0.6,
+    "buildingTimeMs": 1000,
+    "minSpeed": 2,
+    "difficulty": {
+      "easy": { "enemyHealth": 0.8, "soldierHealth": 1.2 },
+      "normal": { "enemyHealth": 1, "soldierHealth": 1 },
+      "hard": { "enemyHealth": 1.2, "soldierHealth": 1 }
+    }
+  },
+  "towers": {
+    "archers": {
+      "levels": [
+        { "cost": 70, "range": 220, "minDamage": 4, "maxDamage": 6, "reloadMs": 800 },
+        { "cost": 110, "range": 260, "minDamage": 8, "maxDamage": 12, "reloadMs": 700 },
+        { "cost": 160, "range": 300, "minDamage": 12, "maxDamage": 18, "reloadMs": 600 }
+      ]
+    }
+  },
+  "enemies": {
+    "EnemyGoblin": {
+      "id": "EnemyGoblin",
+      "health": 20,
+      "armor": 0,
+      "magicArmor": 0,
+      "dodge": 0,
+      "speed": 36,
+      "gold": 3,
+      "cost": 1,
+      "minDamage": 1,
+      "maxDamage": 4,
+      "attackReloadTimeMs": 1000
+    }
+  }
+}

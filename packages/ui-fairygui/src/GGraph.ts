@@ -179,7 +179,9 @@ export class GGraph extends GObject {
         switch (this._type) {
             case 1: {
                 if (this._cornerRadius && this._cornerRadius.length >= 4) {
-                    g.roundRect(0, 0, w, h, this._cornerRadius as unknown as number);
+                    // pixi v8 的 roundRect 只接单一 radius；四角不同半径在这里退化为左上角，
+                    // 保证"有圆角"而不是把数组当数字传进去变成 NaN。
+                    g.roundRect(0, 0, w, h, this._cornerRadius[0] ?? 0);
                 }
                 else {
                     g.rect(0, 0, w, h);

@@ -52,6 +52,11 @@ loongbones build                       # dist/
 5. Do not add dependencies. Use only packages listed in `capabilities`, and register them
    in `modules` explicitly.
 6. Change one entity class at a time (terrain / hazards / coins / config), then validate.
+7. Content JSON is owned by whoever authored it last, not by the extractor that first produced
+   it. `public/level.json` / `public/balance.json` are hand- and (soon) editor-authored: the
+   `game/*/scripts/extract-*.mjs` scripts **refuse to overwrite** them unless `--force`, which
+   backs up `<file>.bak` and prints an added/changed/removed diff first. Art (`public/art/**`,
+   `art/manifest.json`) stays script-owned. See `docs/编辑器方案-v2.md` §6.4.
 
 ## Repo layout
 

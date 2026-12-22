@@ -8,6 +8,7 @@ import {
     b2World,
     type b2Body,
 } from '@box2d/core';
+import { createRigidSubsystem } from './rigid.js';
 
 export { BODY, type PhysicsBody } from '@loongbones-engine/contracts';
 
@@ -20,6 +21,12 @@ export interface Box2dPhysicsOptions {
     /** 求解迭代。纯 broadphase 用法可以给 0，需要刚体动力学时再调高 */
     velocityIterations?: number;
     positionIterations?: number;
+    /**
+     * 一帧切成几个子步。原作 LocoRoco 每帧跑 6 个物理子步
+     * （`level2/Physics.as` 里 `while(_loc7_ < 6) super.step(...)`）：
+     * 子步越多，单步位移越小，高速撞击时越不容易穿进静态刚体里被"吞掉"。
+     */
+    subSteps?: number;
 }
 
 interface Entry {
@@ -33,27 +40,29 @@ const shapeKeyOf = (def: PhysicsBody): string =>
         : `circle:${def.r}`;
 
 /**
- * Box2D 版物理模块：与 physics-aabb 提供同一个 `physics` 能力，玩法代码不用改。
+ * Box2D 版物理模块：同时提供两个能力。
  *
- * 所有实体都建成 **kinematic + sensor** 的 body：
- * - kinematic 之间不产生碰撞对，world.Step 只用来同步 broadphase 的 proxy；
- * - 真正的穿透/触发语义仍由玩法自己判定（和 aabb 版一样，契约只承诺"候选集"）。
+ * - `physics`：broadphase 查询（实体上放 BODY 组件，自动同步成 kinematic + sensor）。
+ * - `rigid`：真动力学（显式刚体、距离关节、接触法线、重力方向、碰撞分组）。
  *
- * 什么时候该换它：需要关节、刚体堆叠、射线命中的狭窄相位，或者实体数量到了网格
- * broadphase 的瓶颈。只是"谁在我附近"的话，aabb 版更轻。
+ * 两者共用一个 b2World、一次 Step：软体角色的 17 个节点不该占 17 个实体，
+ * 而地形与机关又天然是显式刚体。分开建两个世界会互相看不见，正是这次要消灭的坑。
  */
 export function createBox2dPhysicsModule(
     options: Box2dPhysicsOptions = {},
-): Module<'physics'> {
+): Module<'physics' | 'rigid'> {
     const pixelsPerMeter = options.pixelsPerMeter ?? 64;
     const inv = 1 / pixelsPerMeter;
     const velocityIterations = options.velocityIterations ?? 3;
     const positionIterations = options.positionIterations ?? 1;
+    const subSteps = Math.max(1, Math.floor(options.subSteps ?? 1));
 
     const world = b2World.Create({ x: 0, y: 0 });
     const entries = new Map<EntityId, Entry>();
     const bodyToId = new Map<b2Body, EntityId>();
     let unsubscribe: (() => void) | null = null;
+
+    const rigid = createRigidSubsystem(world, { pixelsPerMeter }, { velocityIterations, positionIterations });
 
     const applyShape = (body: b2Body, def: PhysicsBody): void => {
         const shape =
@@ -79,7 +88,7 @@ export function createBox2dPhysicsModule(
 
     return {
         id: 'physics-box2d',
-        provides: ['physics'],
+        provides: ['physics', 'rigid'],
         setup(host) {
             const sync = (dtMs: number): void => {
                 const seen = new Set<EntityId>();
@@ -120,15 +129,19 @@ export function createBox2dPhysicsModule(
                     world.DestroyBody(entry.body);
                     entries.delete(id);
                 }
+            };
 
-                // Step 让 broadphase 的 proxy 跟上这一帧的位置。
-                // 全部是 kinematic，不产生碰撞对；迭代给 0 也不会算错位置。
-                if (dtMs > 0) {
-                    world.Step(dtMs / 1000, {
-                        velocityIterations,
-                        positionIterations,
-                    });
+            // 一次 Step 同时服务两件事：broadphase 的 proxy 跟上这一帧，以及显式刚体的积分。
+            // 全部传感器是 kinematic，不产生碰撞响应，所以顺序无所谓。
+            // subSteps > 1 时把这一帧的 dt 均分：同步只做一次，积分切段跑。
+            const stepAll = (dtMs: number): void => {
+                sync(dtMs);
+                if (subSteps === 1) {
+                    rigid.step(dtMs);
+                    return;
                 }
+                const h = dtMs / subSteps;
+                for (let i = 0; i < subSteps; i += 1) rigid.step(h);
             };
 
             const collect = (
@@ -152,7 +165,7 @@ export function createBox2dPhysicsModule(
             };
 
             sync(0);
-            unsubscribe = host.onStep(sync);
+            unsubscribe = host.onStep(stepAll);
 
             const api: PhysicsApi = {
                 // 位置由玩法写，世界在 onStep 里推进；插件不应该自己调
@@ -181,6 +194,7 @@ export function createBox2dPhysicsModule(
             };
 
             host.provide('physics', api);
+            host.provide('rigid', rigid.api);
         },
         dispose() {
             unsubscribe?.();

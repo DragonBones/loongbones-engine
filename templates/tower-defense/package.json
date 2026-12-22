@@ -1,0 +1,48 @@
+{
+  "name": "@loongbones-engine/template-tower-defense",
+  "version": "0.1.0",
+  "description": "Tower-defense template: baked path walking, target selection, damage pipeline, wave director, build slots, Y-sorted stage layers",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@loongbones-engine/config": "workspace:*",
+    "@loongbones-engine/contracts": "workspace:*",
+    "@loongbones-engine/core": "workspace:*",
+    "@loongbones-engine/renderer-pixi": "workspace:*",
+    "pixi.js": "^8.22.0"
+  },
+  "devDependencies": {
+    "@loongbones-engine/plugin-sdk": "workspace:*",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
+  },
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DragonBones/loongbones-engine.git",
+    "directory": "templates/tower-defense"
+  },
+  "homepage": "https://github.com/DragonBones/loongbones-engine/tree/master/templates/tower-defense#readme",
+  "bugs": {
+    "url": "https://github.com/DragonBones/loongbones-engine/issues"
+  }
+}

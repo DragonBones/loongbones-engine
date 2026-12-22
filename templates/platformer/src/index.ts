@@ -3,12 +3,12 @@ import type {
     AnimApi,
     AudioApi,
     AudioMusicHandle,
+    CameraApi,
     GamePlugin,
     RenderApi,
     StorageApi,
 } from '@loongbones-engine/contracts';
 import { createDebugDraw, type DebugDraw } from '@loongbones-engine/renderer-pixi';
-import { createCamera2D } from '@loongbones-engine/core';
 import { createPlatformerConfig, type PlatformerConfig } from './config.js';
 import { SolidGrid, levelBounds, parseLevel, type LevelData, type Solid } from './level.js';
 import { createBody, stepBody, type Body, type ControllerConfig, type TerrainSource } from './controller.js';
@@ -172,9 +172,9 @@ export function createPlatformerPlugin(
     options: PlatformerOptions,
 ): GamePlugin<{ render: RenderApi }> {
     const viewW = options.width;
-    const viewH = options.height;
 
     let unsubscribe: (() => void) | null = null;
+    let camRef: CameraApi | null = null;
     let playerRef: PlayerView | null = null;
     let dbg: DebugDraw | null = null;
     let music: AudioMusicHandle | null = null;
@@ -203,8 +203,10 @@ export function createPlatformerPlugin(
                 : null;
 
             const stage = ctx.caps.render.stage as Container;
+            // 视差背景放屏幕层（不随相机移动）；世界内容放 stage（相机之下）
+            const screenLayer = ctx.caps.render.screen as Container;
             const backdrop = createBackdrop(level, cfg.fx.parallax);
-            stage.addChild(backdrop);
+            screenLayer.addChild(backdrop);
 
             const worldLayer = new Container();
             worldLayer.label = 'platformer-world';
@@ -370,15 +372,12 @@ export function createPlatformerPlugin(
             let dyingMs = 0;
             let goalPulse = 0;
             let best = storage?.get<number>(BEST_KEY) ?? 0;
-            const camera = createCamera2D({
-                viewW,
-                viewH,
-                bounds,
-                lerp: cfg.camera.lerp,
-                deadzoneX: cfg.camera.deadzoneX,
-                deadzoneY: cfg.camera.deadzoneY,
-            });
-            camera.snapTo(spawn.x + pw / 2, spawn.y + ph / 2);
+            // 相机就是 render.camera：一套实现，缩放/旋转/死区/前瞻/震屏都在里面
+            const camera = ctx.caps.render.camera;
+            camRef = camera;
+            camera.bounds(bounds);
+            // 位置以「视口中心对应的世界点」表示：把出生点抬到画面中心
+            camera.set(spawn.x + pw / 2, spawn.y + ph / 2);
 
             const emitHud = (): void => {
                 const span = level.goal.x - level.spawn.x;
@@ -443,7 +442,7 @@ export function createPlatformerPlugin(
                 goalPulse = 0;
                 respawn();
                 camera.reset();
-                camera.snapTo(spawn.x + pw / 2, spawn.y + ph / 2);
+                camera.set(spawn.x + pw / 2, spawn.y + ph / 2);
                 for (const c of coinViews) {
                     c.taken = false;
                     c.g.visible = true;
@@ -476,18 +475,24 @@ export function createPlatformerPlugin(
                 const px = facing < 0 ? body.x + body.w : body.x;
                 player.root.position.set(px, body.y);
 
-                const camOffset = camera.offset();
-                worldLayer.position.set(-camOffset.x, -camOffset.y);
+                // 世界跟着相机走（相机变换直接作用在 world 容器上，这里不再手动平移）
+                const left = camera.x - viewW / 2;
 
                 if (cfg.fx.parallax) {
-                    backdrop.position.set(-Math.round(camera.x * 0.22), 0);
+                    backdrop.position.set(-Math.round(Math.max(0, left) * 0.22), 0);
                 }
 
                 goalG.alpha = status === 'cleared' ? 0.55 + goalPulse * 0.45 : 1;
             };
 
             const updateCamera = (): void => {
-                camera.follow(body.x + body.w / 2, body.y + body.h / 2);
+                camera.follow(
+                    { x: body.x + body.w / 2, y: body.y + body.h / 2 },
+                    {
+                        ease: cfg.camera.lerp,
+                        deadzone: { x: cfg.camera.deadzoneX, y: cfg.camera.deadzoneY },
+                    },
+                );
             };
 
             const emitEventsFx = (events: {
@@ -561,9 +566,13 @@ export function createPlatformerPlugin(
                     { color: 0xff6b6b, width: 2 },
                 );
 
-                // 相机死区：violet 虚线框，跟随玩家移动
-                const dz = camera.deadzone();
-                dbg.dashedRect(dz.x, dz.y, dz.w, dz.h, { color: 0xa78bfa, alpha: 0.6 });
+                // 相机死区：violet 虚线框，跟着相机中心走（世界坐标 = 相机中心 ± 死区半径）
+                const dzx = camera.x - cfg.camera.deadzoneX;
+                const dzy = camera.y - cfg.camera.deadzoneY;
+                dbg.dashedRect(dzx, dzy, cfg.camera.deadzoneX * 2, cfg.camera.deadzoneY * 2, {
+                    color: 0xa78bfa,
+                    alpha: 0.6,
+                });
 
                 dbg.setLines([
                     `pos  ${body.x.toFixed(0)} / ${body.y.toFixed(0)}`,
@@ -683,7 +692,7 @@ export function createPlatformerPlugin(
                 });
                 fx.update(dtMs);
 
-                camera.update(dtMs);
+                // 相机缓动由渲染器 ticker 每帧推进（render.camera 自带 update），这里不再重复调
                 if (status === 'cleared') goalPulse = Math.max(0, goalPulse - dtMs / 700);
 
                 syncViews();
@@ -705,14 +714,21 @@ export function createPlatformerPlugin(
             playerRef?.disposeArt();
             playerRef = null;
             const stage = ctx.caps.render.stage as Container;
-            for (const label of ['platformer-world', 'platformer-backdrop']) {
-                for (const child of [...stage.children]) {
-                    if (child.label === label) {
-                        stage.removeChild(child);
-                        child.destroy({ children: true });
+            const screenLayer = ctx.caps.render.screen as Container;
+            // 背景在屏幕层、世界内容在 stage，两个都要清
+            for (const host of [stage, screenLayer]) {
+                for (const label of ['platformer-world', 'platformer-backdrop']) {
+                    for (const child of [...host.children]) {
+                        if (child.label === label) {
+                            host.removeChild(child);
+                            child.destroy({ children: true });
+                        }
                     }
                 }
             }
+            camRef?.reset();
+            camRef?.follow(null);
+            camRef = null;
         },
     };
 }

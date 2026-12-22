@@ -1,0 +1,8 @@
+{
+  "design": { "width": 700, "height": 600 },
+  "level": { "url": "level.json" },
+  "balance": { "url": "balance.json" },
+  "art": { "background": "art/level{level}/bg.png", "units": "art/units/" },
+  "rules": { "sellPercent": 0.6, "buildMs": 1000, "rangeRatio": 0.7, "startWaveOnClick": true },
+  "debug": { "paths": true, "slots": true, "walkers": true }
+}

@@ -7,6 +7,8 @@ interface FakeSource {
     stopped: boolean;
     loop: boolean;
     buffer: unknown;
+    /** 假宿主照样给 playbackRate，用来验证按力度变调（real ctx 里是 AudioParam） */
+    playbackRate: { value: number };
     startOffset: number;
     onended: (() => void) | null;
     connect(node: unknown): void;
@@ -32,6 +34,7 @@ function fakeContext(): { ctx: AudioContext; gains: { value: number }[]; sources
                 stopped: false,
                 loop: false,
                 buffer: null,
+                playbackRate: { value: 1 },
                 startOffset: 0,
                 onended: null,
                 connect: () => undefined,
@@ -113,6 +116,22 @@ describe('audio 模块', () => {
         expect(sources[0]!.stopped).toBe(true);
     });
 
+    it('rate 在起播前与起播后都能改（同一个音效按力度变调）', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
+        const { ctx, sources } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        const handle = api.play('/sfx/jump.wav', { rate: 1.3 });
+        expect(handle.playing).toBe(true);
+        await flush();
+        expect(sources[0]!.playbackRate.value).toBeCloseTo(1.3);
+
+        handle.setRate(0.8);
+        expect(sources[0]!.playbackRate.value).toBeCloseTo(0.8);
+    });
+
     it('setVolume 作用在主增益上，且夹在 0~1', () => {
         const { ctx, gains } = fakeContext();
         const host = stubHost();
@@ -120,9 +139,59 @@ describe('audio 模块', () => {
         const api = host.caps.audio as AudioApi;
 
         api.setVolume(0.35);
-        expect(gains[gains.length - 1]!.value).toBe(0.35);
+        // 总线是 master(0) → sfx(1) / music(2)：主音量落在第一个增益上
+        expect(gains[0]!.value).toBe(0.35);
         api.setVolume(2);
-        expect(gains[gains.length - 1]!.value).toBe(1);
+        expect(gains[0]!.value).toBe(1);
+    });
+
+    it('音效与音乐走不同总线，音量互不影响', () => {
+        const { ctx, gains } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        api.setSfxVolume(0.2);
+        api.setMusicVolume(0.8);
+        expect(gains[0]!.value).toBe(1); // 主
+        expect(gains[1]!.value).toBe(0.2); // 音效
+        expect(gains[2]!.value).toBe(0.8); // 音乐
+    });
+
+    it('静音把三条总线都压到 0，取消静音恢复各自设定', () => {
+        const { ctx, gains } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        api.setSfxVolume(0.5);
+        api.setMusicVolume(0.5);
+        api.setMuted(true);
+        expect(api.muted).toBe(true);
+        expect(gains.every((g) => g.value === 0)).toBe(true);
+
+        api.setMuted(false);
+        expect(gains[0]!.value).toBe(1);
+        expect(gains[1]!.value).toBe(0.5);
+        expect(gains[2]!.value).toBe(0.5);
+    });
+
+    it('ended 在 stop 之后 resolve', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) })));
+        const { ctx } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        const handle = api.play('/sfx/a.wav');
+        await flush();
+        let done = false;
+        void handle.ended.then(() => {
+            done = true;
+        });
+        handle.stop();
+        await flush();
+        expect(done).toBe(true);
     });
 
     it('加载失败不会抛到调用方，handle 变回 stopped', async () => {
@@ -254,5 +323,50 @@ describe('BGM 通道', () => {
         await flush();
         expect(broken.playing).toBe(false);
         warn.mockRestore();
+    });
+
+    it('queueMusic 等这一圈播完才切歌', async () => {
+        vi.useFakeTimers();
+        try {
+            vi.stubGlobal('fetch', okFetch());
+            const { ctx, sources } = fakeContext();
+            const host = stubHost();
+            createAudioModule({ context: ctx }).setup(host);
+            const api = host.caps.audio as AudioApi;
+
+            const first = api.music('/one.wav');
+            await vi.advanceTimersByTimeAsync(20);
+            expect(sources).toHaveLength(1);
+            const seen: string[] = [];
+            first.onEnded(() => seen.push(first.time.toFixed(2)));
+
+            api.queueMusic('/two.wav');
+            await vi.advanceTimersByTimeAsync(1000); // 曲长 8s，还不到切换点
+            expect(sources).toHaveLength(1);
+
+            await vi.advanceTimersByTimeAsync(8000);
+            expect(seen).toHaveLength(1); // 一圈播完回调了一次
+            expect(sources[0]!.stopped).toBe(true);
+            expect(sources).toHaveLength(2);
+            expect(sources[1]!.loop).toBe(true);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('preload 先把曲目解码好，之后播放不再下载', async () => {
+        const fetchMock = vi.fn(async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) }));
+        vi.stubGlobal('fetch', fetchMock);
+        const { ctx, sources } = fakeContext();
+        const host = stubHost();
+        createAudioModule({ context: ctx }).setup(host);
+        const api = host.caps.audio as AudioApi;
+
+        await api.preload(['/a.wav', '/b.wav']);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        api.music('/a.wav');
+        await flush();
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(sources).toHaveLength(1);
     });
 });

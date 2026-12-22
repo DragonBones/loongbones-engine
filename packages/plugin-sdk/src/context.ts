@@ -22,6 +22,9 @@ export function createInputStub(): InputApi {
         justReleased: () => false,
         axis: () => ({ x: 0, y: 0 }),
         pointer: { x: 0, y: 0, down: false },
+        onPointer: () => () => {
+            /* noop：没装 input 时手势流永远不发事件 */
+        },
         update: () => {
             /* noop */
         },

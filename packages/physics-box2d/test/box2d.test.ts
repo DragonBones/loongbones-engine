@@ -12,7 +12,8 @@ function createHarness() {
     const entities = new Map<number, FakeEntity>();
     let nextId = 1;
     const stepHooks: ((dtMs: number) => void)[] = [];
-    let provided: PhysicsApi | null = null;
+    // 模块现在同时注册 physics 与 rigid，测试只关心前者，按 key 存
+    const provided = new Map<string, unknown>();
 
     const world = {
         create(tags: string[] = [], comps: Record<string, unknown> = {}) {
@@ -64,8 +65,8 @@ function createHarness() {
             stepHooks.push(hook);
             return () => undefined;
         },
-        provide(_key: string, impl: unknown) {
-            provided = impl as PhysicsApi;
+        provide(key: string, impl: unknown) {
+            provided.set(key, impl);
         },
         get() {
             return undefined;
@@ -78,8 +79,9 @@ function createHarness() {
     return {
         world,
         api: () => {
-            if (!provided) throw new Error('physics 能力没有注册');
-            return provided;
+            const api = provided.get('physics') as PhysicsApi | undefined;
+            if (!api) throw new Error('physics 能力没有注册');
+            return api;
         },
         step(dtMs = 16) {
             for (const hook of stepHooks) hook(dtMs);

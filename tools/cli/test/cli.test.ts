@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createProject, validateProject } from '../src/commands';
+import { TEMPLATES, createProject, validateProject } from '../src/commands';
 import { buildDescribe, writeSchemas } from '../src/describe';
 import { run } from '../src/index';
 
@@ -70,7 +70,7 @@ describe('validate', () => {
         const target = path.join(base, 'ok-game');
         await createProject({ target });
         const result = await validateProject(target);
-        expect(result).toEqual({ ok: true, errors: [] });
+        expect(result).toEqual({ ok: true, errors: [], issues: [] });
     });
 
     it('非法波次指出具体路径', async () => {
@@ -128,7 +128,7 @@ describe('platformer 模板', () => {
         const base = await tempDir();
         const target = path.join(base, 'pf-ok');
         await createProject({ target, template: 'platformer' });
-        expect(await validateProject(target)).toEqual({ ok: true, errors: [] });
+        expect(await validateProject(target)).toEqual({ ok: true, errors: [], issues: [] });
     });
 
     it('关卡写坏时定位到 level.json 的字段', async () => {
@@ -143,7 +143,7 @@ describe('platformer 模板', () => {
         const result = await validateProject(target);
         expect(result.ok).toBe(false);
         expect(result.errors.join(' ')).toContain('public/level.json');
-        expect(result.errors.join(' ')).toContain('solids.0.x');
+        expect(result.errors.join(' ')).toContain('solids[0].x');
     });
 
     it('关卡文件缺失时报出来', async () => {
@@ -188,7 +188,8 @@ describe('describe', () => {
             'storage',
             'ui',
         ]);
-        expect(round.templates.map((t) => t.name).sort()).toEqual(['platformer', 'shooter']);
+        // 不从测试里写死模板清单：describe 与 TEMPLATES 是同一份事实，加模板不该改测试
+        expect(round.templates.map((t) => t.name).sort()).toEqual([...TEMPLATES].sort());
         expect(round.commands.some((c) => c.name === 'describe')).toBe(true);
         expect(round.rules.length).toBeGreaterThanOrEqual(4);
     });
@@ -221,7 +222,9 @@ describe('describe', () => {
     it('--write 把 schema 落成文件', async () => {
         const dir = await tempDir();
         const written = writeSchemas(dir);
-        expect(written.length).toBe(3);
+        // 每个模板一份 config schema，带 levelSchema 的模板再多一份 level schema
+        const expected = buildDescribe().templates.reduce((n, t) => n + (t.levelSchema ? 2 : 1), 0);
+        expect(written.length).toBe(expected);
 
         const level = JSON.parse(await readFile(path.join(dir, 'platformer.level.schema.json'), 'utf8')) as {
             type: string;
@@ -254,5 +257,28 @@ describe('run', () => {
 
         await writeFile(path.join(target, 'game.config.json'), '{"waves":[]}', 'utf8');
         expect(await run(['validate', target], () => undefined)).toBe(1);
+    });
+
+    it('validate --json 输出结构化问题（file / path / code 分开）', async () => {
+        const base = await tempDir();
+        const target = path.join(base, 'json-game');
+        await createProject({ target, template: 'platformer' });
+        const levelPath = path.join(target, 'public', 'level.json');
+        const level = JSON.parse(await readFile(levelPath, 'utf8')) as Record<string, unknown>;
+        level.spawn = { x: 'nan' };
+        await writeFile(levelPath, JSON.stringify(level), 'utf8');
+
+        const lines: string[] = [];
+        const code = await run(['validate', target, '--json'], (line) => lines.push(line));
+        expect(code).toBe(1);
+        const parsed = JSON.parse(lines.join('\n')) as {
+            ok: boolean;
+            issues: { code: string; file: string; path: string; severity: string; message: string }[];
+        };
+        expect(parsed.ok).toBe(false);
+        const issue = parsed.issues.find((i) => i.path === 'spawn.x');
+        expect(issue?.file).toBe('public/level.json');
+        expect(issue?.severity).toBe('error');
+        expect(issue?.code).toBeTruthy();
     });
 });

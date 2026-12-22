@@ -10,6 +10,7 @@ import type {
 export const CAPABILITY_HINTS: Record<CapabilityKey, string> = {
     render: '@loongbones-engine/renderer-pixi',
     physics: '@loongbones-engine/physics-aabb 或 @loongbones-engine/physics-box2d',
+    rigid: '@loongbones-engine/physics-box2d（真动力学：关节/接触/重力方向）',
     ui: '@loongbones-engine/ui-fairygui',
     anim: '@loongbones-engine/anim-dragonbones',
     audio: '@loongbones-engine/audio',
@@ -102,6 +103,9 @@ export async function assembleModules(
         rng: engine.rng,
         onStep(hook) {
             return engine.onStep(hook);
+        },
+        onPreStep(hook) {
+            return engine.onPreStep(hook);
         },
         get<K extends CapabilityKey>(key: K): CapabilityMap[K] | undefined {
             return caps[key];

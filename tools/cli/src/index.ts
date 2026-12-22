@@ -1,8 +1,8 @@
 import { buildProject, createProject, isTemplateName, previewProject, TEMPLATES, validateProject, type TemplateName } from './commands.js';
 import { buildDescribe, writeSchemas } from './describe.js';
 
-export type { CreateOptions, CreateResult, TemplateName, ValidateResult } from './commands.js';
-export { buildProject, createProject, isTemplateName, previewProject, TEMPLATES, validateProject } from './commands.js';
+export type { CreateOptions, CreateResult, TemplateName, ValidateIssue, ValidateResult } from './commands.js';
+export { buildProject, createProject, formatIssue, isTemplateName, previewProject, TEMPLATES, validateProject } from './commands.js';
 export type { DescribeDoc } from './describe.js';
 export { buildDescribe, writeSchemas } from './describe.js';
 
@@ -14,6 +14,7 @@ const USAGE = `loongbones <command> [options]
       --workspace        依赖写成 workspace:*（放进 monorepo 时用）
       --name <name>      指定 package 名
   validate [dir]      校验 game.config.json（平台工程连带校验 level.json）
+      --json             输出结构化结果 {ok, issues:[{code,file,path,severity,message}]}
   preview [dir]       起 vite 开发服务器（--port 指定端口）
   build [dir]         产出 dist
   describe            输出引擎全部机器可读信息（能力/模板/schema/规则），默认 JSON
@@ -90,8 +91,14 @@ export async function run(argv: readonly string[], log: (line: string) => void =
     }
 
     if (command === 'validate') {
+        const json = takeFlag(args, '--json');
         const dir = args[0] ?? '.';
         const result = await validateProject(dir);
+        if (json) {
+            // 给编辑器 / 模型用：字段路径与 code 分开，不用再解析人读行
+            log(JSON.stringify({ ok: result.ok, dir, issues: result.issues }, null, 2));
+            return result.ok ? 0 : 1;
+        }
         if (result.ok) {
             log(`配置校验通过：${dir}`);
             return 0;

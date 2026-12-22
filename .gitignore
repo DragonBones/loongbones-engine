@@ -14,6 +14,9 @@ examples/
 *.tgz
 *.tsbuildinfo
 coverage/
+
+# 无头验收脚本的编译产物（pnpm verify 生成）
+.verify/
 .pnpm-store/
 
 # 本地环境与密钥
@@ -28,3 +31,4 @@ coverage/
 .DS_Store
 Thumbs.db
 desktop.ini
+.shots/
