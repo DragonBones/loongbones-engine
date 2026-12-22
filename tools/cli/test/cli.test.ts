@@ -53,7 +53,9 @@ describe('create', () => {
         const target = path.join(base, 'solo');
         await createProject({ target });
         const pkg = await readFile(path.join(target, 'package.json'), 'utf8');
-        expect(pkg).toContain('"@loongbones-engine/plugin-sdk": "^0.1.0"');
+        // 读 CLI 自己的版本号，而不是写死 0.1.0 —— 升版时这条测试不该跟着改
+        const cliPkg = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+        expect(pkg).toContain(`"@loongbones-engine/plugin-sdk": "^${cliPkg.version}"`);
     });
 
     it('目标目录非空时拒绝覆盖', async () => {
